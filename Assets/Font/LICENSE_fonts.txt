@@ -1,0 +1,5 @@
+タイトル用フォント(どちらも SIL Open Font License 1.1。ゲームへの同梱・再配布が可能)
+- title_jp.ttf : Yuji Boku (Kinuta Font Factory) をタイトルの文字だけに絞ったもの
+- title_en.ttf : Nosifer (Typomondo)
+出典: https://github.com/google/fonts (ofl/yujiboku, ofl/nosifer)
+ライセンス全文は OFL_YujiBoku.txt / OFL_Nosifer.txt を参照(Nosifer は改変せずに同梱)
