@@ -1,0 +1,21 @@
+newmtl grass
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Kd grass.png
+
+newmtl dirt
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Kd dirt.png
+
+newmtl gravel
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+Ns 1
+map_Kd gravel.png
+

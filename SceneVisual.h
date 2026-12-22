@@ -21,6 +21,13 @@ private:
 	float m_dustAmount = 0.6f;       // ほこりの量(0..1)
 	float m_dustBright = 1.0f;       // ほこりの明るさ
 	int   m_culledCount = 0, m_mainDraws = 0, m_shadowDraws = 0;
+	// --- エンディング(地上。SceneVisualEnding.cpp) ---
+	void DrawEndingWorld(const DirectX::XMFLOAT4X4* camMat, const DirectX::XMFLOAT4* frustum);
+	void CalcSunShadow();
+	float m_endSun = 1.0f;           // 太陽の強さ
+	float m_endSky = 1.0f;           // 空の明るさ(影の中の明るさ)
+	float m_endSkyTex = 1.0f;        // 空の絵の明るさ
+	float m_endShadowSize = 70.0f;   // 太陽の影を計算する広さ[m]
 	void CalcFlash(const DirectX::XMFLOAT3& cam, const DirectX::XMFLOAT3& look, DirectX::XMFLOAT3& fpos, DirectX::XMFLOAT3& fdir) const;
 	// --- 影(シャドウマップ) ---
 	static constexpr int kShadowSize = 2048;
@@ -36,8 +43,8 @@ private:
 	DirectX::XMFLOAT4X4 m_flashVP = {}, m_lampVP = {};          // シェーダーへ(転置済み)
 	float m_time;
 	// --- ライティングの調整値(ImGui「Lighting」) ---
-	float m_diffuseMul = 0.17f;      // 環境の太陽光(かなり暗くしてある)
-	float m_ambientMul = 0.24f;
+	float m_diffuseMul = 0.035f;     // 環境の太陽光(見えない怖さのため、ほぼ真っ暗)
+	float m_ambientMul = 0.05f;
 	float m_flashPower = 2.7f;       // 懐中電灯の強さ
 	float m_flashInner = 16.0f;      // 内側の角度[度]
 	float m_flashOuter = 40.0f;      // 外側の角度[度]
@@ -47,9 +54,12 @@ private:
 	float m_flashAimDist = 12.0f;    // 画面中央のこの距離の先へ向ける
 	float m_flashRange = 24.0f;      // 届く距離[m]
 	float m_closeRadius = 6.5f;      // プレイヤーのまわりの明かりの半径
-	float m_closeInt = 0.18f;        // 同・強さ(どの方向を向いても足元が少し見える)
-	float m_rimStr = 0.5f;           // リムライトの強さ
-	float m_lampPower = 1.7f;        // 天井の非常灯の強さ
+	float m_closeInt = 0.04f;        // 同・強さ(足元がやっと分かる程度)
+	float m_rimStr = 0.25f;          // リムライトの強さ
+	float m_lampPower = 0.6f;        // 天井の非常灯の強さ(弱く、まわりだけぼんやり)
+	float m_lampRangeMul = 0.7f;     // 天井の非常灯の届く距離(倍率。小さいほど灯りの間が暗い)
+	float m_firePower = 1.9f;        // ろうそく・ランタンの火の強さ
+	float m_fireShadowFov = 140.0f;  // 火の影を計算する広さ[度]
 	float m_lampAngle = 75.0f;       // 非常灯のスポットの外側の角度[度]
 	float m_shadowStr = 0.0f;        // 人影(足元の丸い影)の濃さ(本物の影を使うので最初は0)
 	float m_shadowRadius = 0.42f;    // 人影の半径[m]

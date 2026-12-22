@@ -146,6 +146,7 @@ void Draw()
 	cbData.pad0 = 0.0f;
 	cbData.dreadFactor = g_dreadFactor * (0.35f + 0.65f * ThreatLevel());
 	cbData.heartbeatBPM = 60.0f + (g_heartbeatBPM - 60.0f) * ThreatLevel();
+	if (Game().state == GameState::GameClear) { cbData.dreadFactor = 0.0f; cbData.heartbeatBPM = 60.0f; }   // エンディング: 地上の光(暗く重い効果を消す)
 	context->UpdateSubresource(g_pDreadCB.Get(), 0, nullptr, &cbData, 0, 0);
 
 	// ★パイプラインの状態をポストプロセス用に正しく上書きリセットする

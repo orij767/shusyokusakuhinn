@@ -1,4 +1,4 @@
-#include <windows.h>
+ï»¿#include <windows.h>
 #include "Defines.h"
 #include "Main.h"
 #include <stdio.h>
@@ -7,30 +7,30 @@
 #include "imgui/imgui_impl_win32.h"
 
 extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
-// timeGetTimeü‚è‚Ìg—p
+// timeGetTimeå‘¨ã‚Šã®ä½¿ç”¨
 #pragma comment(lib, "winmm.lib")
 
-//--- ƒvƒƒgƒ^ƒCƒvéŒ¾
+//--- ãƒ—ãƒ­ãƒˆã‚¿ã‚¤ãƒ—å®£è¨€
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
 
 
-// ƒGƒ“ƒgƒŠƒ|ƒCƒ“ƒg
+// ã‚¨ãƒ³ãƒˆãƒªãƒã‚¤ãƒ³ãƒˆ
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
 
-	// ƒRƒ“ƒ\[ƒ‹¶¬
+	// ã‚³ãƒ³ã‚½ãƒ¼ãƒ«ç”Ÿæˆ
 	AllocConsole();
 	FILE* fp;
-	// •W€o—Í‚ÌŠ„‚è“–‚Ä
+	// æ¨™æº–å‡ºåŠ›ã®å‰²ã‚Šå½“ã¦
 	freopen_s(&fp, "CON", "w", stdout);
 
-	//--- •Ï”éŒ¾
+	//--- å¤‰æ•°å®£è¨€
 	WNDCLASSEX wcex;
 	HWND hWnd;
 	MSG message;
 
-	// ƒEƒBƒ“ƒhƒNƒ‰ƒXî•ñ‚Ìİ’è
+	// ã‚¦ã‚£ãƒ³ãƒ‰ã‚¯ãƒ©ã‚¹æƒ…å ±ã®è¨­å®š
 	ZeroMemory(&wcex, sizeof(wcex));
 	wcex.hInstance = hInstance;
 	wcex.lpszClassName = "Class Name";
@@ -42,14 +42,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	wcex.hCursor = LoadCursor(NULL, IDC_ARROW);
 	wcex.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
 
-	// ƒEƒBƒ“ƒhƒEƒNƒ‰ƒXî•ñ‚Ì“o˜^
+	// ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚¯ãƒ©ã‚¹æƒ…å ±ã®ç™»éŒ²
 	if (!RegisterClassEx(&wcex))
 	{
 		MessageBox(NULL, "Failed to RegisterClassEx", "Error", MB_OK);
 		return 0;
 	}
 
-	// ƒEƒBƒ“ƒhƒE‚Ìì¬
+	// ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã®ä½œæˆ
 	RECT rect = {0, 0, SCREEN_WIDTH, SCREEN_HEIGHT};
 	DWORD style = WS_CAPTION | WS_SYSMENU;
 	DWORD exStyle = WS_EX_OVERLAPPEDWINDOW;
@@ -63,11 +63,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 		NULL, hInstance, NULL
 	);
 
-	// ƒEƒBƒ“ƒhƒE‚Ì•\¦
+	// ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã®è¡¨ç¤º
 	ShowWindow(hWnd, nCmdShow);
 	UpdateWindow(hWnd);
 
-	// ‰Šú‰»ˆ—
+	// åˆæœŸåŒ–å‡¦ç†
 	if (FAILED(Init(hWnd, SCREEN_WIDTH, SCREEN_HEIGHT)))
 	{
 		Uninit();
@@ -75,15 +75,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 		return 0;
 	}
 
-	//--- FPS§Œä
+	//--- FPSåˆ¶å¾¡
 	timeBeginPeriod(1);
-	// ‚¸“xƒ^ƒCƒ}[‚ÅA‚Ò‚Á‚½‚è 1/60 •b‚²‚Æ‚ÉXVE•`‰æ‚·‚é(‘Ò‚Á‚Ä‚¢‚éŠÔ‚Í Sleep ‚Å CPU ‚ğ‹x‚Ü‚¹‚é)
+	// é«˜ç²¾åº¦ã‚¿ã‚¤ãƒãƒ¼ã§ã€ã´ã£ãŸã‚Š 1/60 ç§’ã”ã¨ã«æ›´æ–°ãƒ»æç”»ã™ã‚‹(å¾…ã£ã¦ã„ã‚‹é–“ã¯ Sleep ã§ CPU ã‚’ä¼‘ã¾ã›ã‚‹)
 	LARGE_INTEGER qpcFreq, qpcPrev, qpcNow;
 	QueryPerformanceFrequency(&qpcFreq);
 	QueryPerformanceCounter(&qpcPrev);
 	const double kFrameSec = 1.0 / 60.0;
 
-	//--- ƒEƒBƒ“ƒhƒE‚ÌŠÇ—
+	//--- ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã®ç®¡ç†
 	while (1)
 	{
 		if (PeekMessage(&message, NULL, 0, 0, PM_NOREMOVE))
@@ -104,32 +104,32 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 			const double diff = double(qpcNow.QuadPart - qpcPrev.QuadPart) / double(qpcFreq.QuadPart);
 			if (diff >= kFrameSec)
 			{
-				Update(hWnd, static_cast<float>(diff < 0.1 ? diff : 0.1));   // ~‚Ü‚Á‚Ä‚¢‚½Œã‚É‘å‚«‚­”ò‚Î‚È‚¢‚æ‚¤ 0.1 •b‚Ü‚Å
+				Update(hWnd, static_cast<float>(diff < 0.1 ? diff : 0.1));   // æ­¢ã¾ã£ã¦ã„ãŸå¾Œã«å¤§ããé£›ã°ãªã„ã‚ˆã† 0.1 ç§’ã¾ã§
 				Draw();
-				// Ÿ‚ÌƒtƒŒ[ƒ€‚ÌŠî€: ’x‚ê‚ª¬‚³‚¯‚ê‚Î 1/60 •b‚¸‚Âi‚ß‚Ä•½‹Ï 60FPS ‚ğ•Û‚ÂB‘å‚«‚­’x‚ê‚½‚ç¡‚©‚ç”‚¦’¼‚·
+				// æ¬¡ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã®åŸºæº–: é…ã‚ŒãŒå°ã•ã‘ã‚Œã° 1/60 ç§’ãšã¤é€²ã‚ã¦å¹³å‡ 60FPS ã‚’ä¿ã¤ã€‚å¤§ããé…ã‚ŒãŸã‚‰ä»Šã‹ã‚‰æ•°ãˆç›´ã™
 				const LONGLONG step = (LONGLONG)(kFrameSec * double(qpcFreq.QuadPart));
 				if (diff < kFrameSec * 2.0) qpcPrev.QuadPart += step;
 				else qpcPrev = qpcNow;
 			}
 			else if (kFrameSec - diff > 0.002)
 			{
-				Sleep(1);   // 2ms ˆÈã‚ ‚Ü‚Á‚Ä‚¢‚ê‚Î­‚µ‹x‚Ş(‹ó‰ñ‚è‚Å CPU ‚ğg‚¢Ø‚ç‚È‚¢)
+				Sleep(1);   // 2ms ä»¥ä¸Šã‚ã¾ã£ã¦ã„ã‚Œã°å°‘ã—ä¼‘ã‚€(ç©ºå›ã‚Šã§ CPU ã‚’ä½¿ã„åˆ‡ã‚‰ãªã„)
 			}
 		}
 	}
 
 
-	// I—¹
+	// çµ‚äº†æ™‚
 	timeEndPeriod(1);
 	Uninit();
-	// •W€o—ÍƒNƒ[ƒY
+	// æ¨™æº–å‡ºåŠ›ã‚¯ãƒ­ãƒ¼ã‚º
 	fclose(fp);
 	UnregisterClass(wcex.lpszClassName, hInstance);
 
 	return 0;
 }
 
-// ƒEƒBƒ“ƒhƒEƒvƒƒV[ƒWƒƒ
+// ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãƒ—ãƒ­ã‚·ãƒ¼ã‚¸ãƒ£
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if (ImGui_ImplWin32_WndProcHandler(hWnd, message, wParam, lParam))

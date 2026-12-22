@@ -1,4 +1,4 @@
-#include "MoveLight.h"
+ï»¿#include "MoveLight.h"
 #include <algorithm>
 #include "Input.h"
 
@@ -20,8 +20,8 @@ void MoveLight::Update()
 }
 void MoveLight::UpdateParam()
 {
-	// ‰ñ“]
-	constexpr float rotSpeed = DirectX::XMConvertToRadians(360.0f / (2.0f * 60)); // 2•b‚Å1‰ñ“]
+	// å›è»¢
+	constexpr float rotSpeed = DirectX::XMConvertToRadians(360.0f / (2.0f * 60)); // 2ç§’ã§1å›è»¢
 	if (IsKeyPress('A')) { m_radXZ += rotSpeed; }
 	if (IsKeyPress('D')) { m_radXZ -= rotSpeed; }
 	if (IsKeyPress('W')) { m_radY += rotSpeed; }
@@ -37,7 +37,7 @@ void MoveLight::UpdateParam()
 	m_pos.y = -m_direction.y;
 	m_pos.z = -m_direction.z;
 
-	// F•ÏX
+	// è‰²å¤‰æ›´
 	if (IsKeyPress('R'))
 	{
 		m_saturationValue = 0.5f;

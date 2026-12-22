@@ -129,6 +129,9 @@
     <ClCompile Include="SceneVisual.cpp">
       <Filter>ソース ファイル\App\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="SceneVisualEnding.cpp">
+      <Filter>ソース ファイル\App\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Box.cpp">
       <Filter>ソース ファイル\System</Filter>
     </ClCompile>
@@ -363,6 +366,9 @@
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="StealthCore.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="EndingScene.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="AudioManager.h">

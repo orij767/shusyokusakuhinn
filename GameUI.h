@@ -471,39 +471,6 @@ namespace GameUI
 		if (std::fmod(G.time, 1.4f) < 0.9f) TextCenter(dl, Tr(JP("Enter: 次へ"), "ENTER: next"), D.y - 54, 20, IM_COL32(140, 140, 145, 255));
 	}
 	// 脱出エンディング: 暗闇から朝の光へ
-	inline void DrawEndingScreen(ImDrawList* dl, ImVec2 D, GameData& G)
-	{
-		const float t = G.stateTimer;
-		const int page = (int)(t / 6.0f);
-		const float pt = t - page * 6.0f;
-		const float dawn = (std::min)(1.0f, t / (EndingPageCount() * 6.0f));          // 0..1
-		// 空の色: 黒 → 藍 → 朝焼け
-		int top = (int)(10 + 70 * dawn), mid = (int)(12 + 150 * dawn);
-		dl->AddRectFilledMultiColor(ImVec2(0, 0), D, IM_COL32(top / 3, top / 2, top, 255), IM_COL32(top / 3, top / 2, top, 255),
-			IM_COL32(mid, (int)(mid * 0.7f), (int)(mid * 0.45f), 255), IM_COL32(mid, (int)(mid * 0.7f), (int)(mid * 0.45f), 255));
-		// 出口の光(地平線から差す)
-		const float gl = dawn * 0.9f;
-		for (int i = 0; i < 10; ++i)
-			dl->AddCircleFilled(ImVec2(D.x * 0.5f, D.y * 0.95f), D.y * (0.12f + 0.07f * i), IM_COL32(255, 210, 150, (int)(14 * gl)));
-		// 地上のシルエット(丘)
-		dl->AddRectFilled(ImVec2(0, D.y * 0.93f), D, IM_COL32(6, 6, 8, 255));
-		if (page < EndingPageCount())
-		{
-			const float a = (std::min)(1.0f, pt / 1.2f) * (pt > 5.0f ? (6.0f - pt) : 1.0f);
-			TextCenterLines(dl, Utf8Prefix(EndingText(page), (int)(pt * 18.0f)), D.y * 0.30f, 32, IM_COL32(240, 235, 225, (int)(255 * (a > 1 ? 1 : a))));
-		}
-		else
-		{
-			const float a = (std::min)(1.0f, (t - EndingPageCount() * 6.0f) / 1.5f);
-			TextCenter(dl, Tr(JP("ゲームクリア"), "GAME CLEAR"), D.y * 0.28f, 86, IM_COL32(255, 245, 225, (int)(255 * a)));
-			TextCenter(dl, Tr(JP("君は、地上へ逃げ切った。"), "YOU ESCAPED"), D.y * 0.28f + 110, 32, IM_COL32(240, 230, 215, (int)(255 * a)));
-			char info[96]; snprintf(info, sizeof(info), "%s  HP %d/%d", G.difficulty == 0 ? "EASY" : (G.difficulty == 1 ? "NORMAL" : "HARD"), G.p.hp, G.p.maxHp);
-			TextCenter(dl, info, D.y * 0.28f + 170, 22, IM_COL32(220, 210, 195, (int)(220 * a)));
-			if (t > EndingPageCount() * 6.0f + 2.0f) TextCenter(dl, Tr(JP("R: タイトルへ戻る"), "Press R: back to title"), D.y * 0.78f, 26, IM_COL32(235, 230, 220, 255));
-		}
-		if (page < EndingPageCount() && std::fmod(G.time, 1.4f) < 0.9f) TextCenter(dl, Tr(JP("Enter: 次へ"), "ENTER: next"), D.y - 54, 20, IM_COL32(190, 185, 175, 255));
-	}
-
 	// ---------- ムービー: 上下の黒帯 + 字幕 ----------
 	inline void DrawCinematicOverlay(ImDrawList* dl, const ImVec2& D, const GameData& G)
 	{
@@ -583,7 +550,14 @@ namespace GameUI
 		FB_YOUNG_FRONT, FB_YOUNG_BACK, FB_YOUNG_SIDE,   // 「私」若い頃(元研究員) : male_doctor
 		FB_OLD_FRONT, FB_OLD_BACK, FB_OLD_SIDE,         // 「私」年老いた所長      : elderly_doctor
 		FB_RES_FRONT, FB_RES_SIDE,                      // 所長の座を狙った、非道な優秀研究員 : scientist_character
+		FB_WORDS_JP0, FB_WORDS_JP1, FB_WORDS_EN0, FB_WORDS_EN1,   // 壁に糸で書かれた文字(Tools/make_silk_words.py)
+		FB_YOUNG_WALK, FB_YOUNG_TALK, FB_RES_WALK, FB_RES_TALK,   // 動き(コマ送り。横に並んだ絵。Tools/render_flipbook.py)
 		FB_COUNT };
+	// コマ送りの絵のコマ数(1 = 止まった絵)
+	inline int FbFrames(int i)
+	{
+		switch (i) { case FB_YOUNG_WALK: case FB_RES_WALK: return 12; case FB_YOUNG_TALK: case FB_RES_TALK: return 10; default: return 1; }
+	}
 	struct FbImg { ImTextureID id = 0; float aspect = 1.0f; };
 	inline FbImg* FbImages() { static FbImg imgs[FB_COUNT]; return imgs; }
 	inline void SetFlashbackImage(int i, ImTextureID id, float aspect) { if (i >= 0 && i < FB_COUNT) { FbImages()[i].id = id; FbImages()[i].aspect = aspect; } }
@@ -597,6 +571,193 @@ namespace GameUI
 		dl->AddImage(ImTextureRef(im.id), p0, p1, ImVec2(flip ? 1.0f : 0.0f, 0.0f), ImVec2(flip ? 0.0f : 1.0f, 1.0f), tint);
 		return true;
 	}
+
+	// ---------- エンディング(地上のムービー): 字幕・崩落の土ぼこり・しずの面影・ゲームクリア ----------
+	//   景色は SceneVisual が 3D で描く(EndingScene.h の時間割)。ここは画面の上に重ねるものだけ
+	struct EndLine { float t0, t1; int style; const char* whoJp; const char* textJp; const char* whoEn; const char* textEn; };   // style 0 心の声 / 1 会話 / 2 語り / 3 しず
+	inline const EndLine* EndingLines(int& n)
+	{
+		static const EndLine L[] = {
+			{ 3.2f, 7.4f, 0, "", JP("……光だ。地上に、出られたんだ。"), "", "...Light. I made it out." },
+			{ 13.6f, 18.2f, 0, "", JP("入口が……崩れた。\nもう誰も、あの地下へは入れない。"), "", "The entrance... collapsed.\nNo one will ever go down there again." },
+			{ 18.4f, 22.6f, 0, "", JP("しず。\nあの子は今も、あの暗闇で家族を待っているんだろうか。"), "", "Shizu.\nIs she still waiting for her family, down in that darkness?" },
+			{ 22.8f, 26.8f, 0, "", JP("所長との約束は守る。\nあの地下で見たことは、誰にも話さない。"), "", "I'll keep my promise to the director.\nI will tell no one what I saw down there." },
+			{ 27.6f, 30.6f, 1, JP("警備員"), JP("おーい！ 無事だったか！ 乗ってくれ、送っていくよ！"), "Guard", "Hey! You made it! Get in, I'll drive you!" },
+			{ 37.2f, 41.4f, 1, JP("警備員"), JP("……で、結局あの地下には、一体何があったんだ？"), "Guard", "...So. What on earth was down there?" },
+			{ 41.6f, 43.8f, 1, JP("自分"), JP("…………"), "You", "......" },
+			{ 44.0f, 47.0f, 1, JP("自分"), JP("知らないほうがいいさ。"), "You", "Better you don't know." },
+			{ 47.2f, 51.6f, 1, JP("自分"), JP("言えば――また、奇妙な音が聞こえてくるかもしれない。"), "You", "If I told you... you might start hearing strange sounds too." },
+			{ 52.4f, 57.6f, 2, "", JP("所長のことも、しずのことも、あの地下で起きたことも――\n何ひとつ、口にはしなかった。\nそれが、あの人との約束だから。"), "",
+			  "Not the director, not Shizu, not what happened down there --\nI said nothing at all.\nBecause that was my promise to him." },
+			{ 62.4f, 65.8f, 3, "", JP("……ありがとう。"), "", "...Thank you." },
+		};
+		n = (int)(sizeof(L) / sizeof(L[0]));
+		return L;
+	}
+	// 世界の点 → 画面(見えなければ false)
+	inline bool WorldToScreen(float x, float y, float z, ImVec2& out)
+	{
+		const Clip4 c = ToClip(x, y, z);
+		if (c.w < 0.1f) return false;
+		const ImVec2 D = ImGui::GetIO().DisplaySize;
+		out = ImVec2((c.x / c.w * 0.5f + 0.5f) * D.x, (-c.y / c.w * 0.5f + 0.5f) * D.y);
+		return true;
+	}
+	// ---------- 冒頭: 夕暮れ、タクシーでトンネルへ(景色は SceneVisual が描く) ----------
+	inline void DrawArrivalOverlay(ImDrawList* dl, ImVec2 D, GameData& G)
+	{
+		static const EndLine L[] = {
+			{ 1.8f, 7.0f, 2, "", JP("――町はずれの、旧排水トンネル。\n日が、暮れかけていた。"), "", "-- The old drainage tunnel, on the edge of town.\nThe sun was going down." },
+			{ 9.6f, 12.6f, 1, JP("運転手"), JP("……お客さん、本当にここでいいんですか？"), "Driver", "...You sure this is the place?" },
+			{ 12.8f, 16.8f, 1, JP("自分"), JP("ええ。調査の仕事でね。地下から「何かが這う音」がすると、通報があって。"), "You", "Yes. I'm here to investigate. Someone reported something crawling underground." },
+			{ 17.0f, 20.6f, 1, JP("運転手"), JP("……気をつけてくださいよ。あのトンネル、昔からいい噂を聞かないんで。"), "Driver", "...Be careful. That tunnel's had a bad name for a long time." },
+			{ 24.2f, 28.2f, 0, "", JP("……あれか。入口の奥に、灯りが見える。"), "", "...That's it. There's a light deep inside." },
+			{ 29.0f, 32.4f, 0, "", JP("警備員が、中で待っていると聞いたが……。"), "", "They said a guard would be waiting inside..." },
+		};
+		const float t = G.cine.t;
+		const bool jp = JpFont() != nullptr;
+		ImFont* f = UIFont();
+		const float bar = D.y * 0.115f;
+		dl->AddRectFilled(ImVec2(0, 0), ImVec2(D.x, bar), IM_COL32(0, 0, 0, 255));
+		dl->AddRectFilled(ImVec2(0, D.y - bar), D, IM_COL32(0, 0, 0, 255));
+		for (const EndLine& ln : L)
+		{
+			if (t < ln.t0 || t > ln.t1) continue;
+			const float a = (std::min)(1.0f, (t - ln.t0) / 0.5f) * (std::min)(1.0f, (ln.t1 - t) / 0.5f);
+			const char* txt = jp ? ln.textJp : ln.textEn;
+			const std::string shown = Utf8Prefix(txt, (int)((t - ln.t0) * 22.0f));
+			if (ln.style == 1)
+			{
+				const float bw = (std::min)(D.x * 0.82f, 1500.0f), bh = 140.0f;
+				const ImVec2 b0((D.x - bw) * 0.5f, D.y - bar - bh - 18.0f), b1(b0.x + bw, b0.y + bh);
+				dl->AddRectFilled(b0, b1, IM_COL32(8, 8, 10, (int)(205 * a)), 8.0f);
+				dl->AddRect(b0, b1, IM_COL32(120, 110, 90, (int)(200 * a)), 8.0f, 0, 1.5f);
+				const bool driver = std::strcmp(ln.whoEn, "Driver") == 0;
+				dl->AddText(f, 26.0f, ImVec2(b0.x + 24, b0.y + 14), driver ? IM_COL32(200, 220, 150, (int)(255 * a)) : IM_COL32(150, 200, 240, (int)(255 * a)), jp ? ln.whoJp : ln.whoEn);
+				dl->AddText(f, 30.0f, ImVec2(b0.x + 24, b0.y + 52), IM_COL32(235, 235, 235, (int)(255 * a)), shown.c_str(), nullptr, bw - 48.0f);
+			}
+			else
+			{
+				const int lines = 1 + (int)std::count(txt, txt + std::strlen(txt), '\n');
+				const float y0 = D.y - bar - 40.0f - 34.0f * 1.55f * (lines - 1) - 34.0f;
+				TextCenterLines(dl, shown, y0 + 2.0f, 32, IM_COL32(0, 0, 0, (int)(170 * a)));
+				TextCenterLines(dl, shown, y0, 32, IM_COL32(245, 238, 225, (int)(255 * a)));
+			}
+		}
+		const bool pad = PadUsedRecently();
+		if (t > 1.0f && t < Ending::kArrEnd - 1.6f)
+			TextCenter(dl, pad ? Tr(JP("A: 次の場面へ　B: スキップ"), "A: next   B: skip") : Tr(JP("Enter: 次の場面へ　Backspace: スキップ"), "Enter: next   Backspace: skip"), bar * 0.5f - 10.0f, 18, IM_COL32(150, 150, 160, 200));
+		if (G.fade > 0.001f) dl->AddRectFilled(ImVec2(0, 0), D, IM_COL32(0, 0, 0, (int)(255 * (std::min)(1.0f, G.fade))));
+	}
+	inline void DrawEndingScreen(ImDrawList* dl, ImVec2 D, GameData& G)
+	{
+		const float t = G.stateTimer;
+		const Ending::Pose P = Ending::At(t);
+		const bool jp = JpFont() != nullptr;
+		ImFont* f = UIFont();
+		if (t < Ending::kClearAt)
+		{
+			// ---- 入口が崩れた時の土ぼこり ----
+			const float du = t - Ending::kCollapseAt;
+			if (du > 0.0f && du < 5.0f)
+			{
+				for (int i = 0; i < 14; ++i)
+				{
+					const float ph = i * 0.73f, d0 = 0.15f * (i % 5);
+					const float u = du - d0; if (u <= 0.0f) continue;
+					const float wx = Ending::kPortalX + (float)((i * 37) % 9 - 4) * 0.55f, wz = Ending::kPortalZ + 1.0f + 0.35f * u * (1 + (i % 3));
+					const float wy = 0.6f + 0.7f * u + 0.4f * std::sin(ph);
+					ImVec2 c, c2;
+					if (!WorldToScreen(wx, wy, wz, c) || !WorldToScreen(wx + 1.0f + 0.9f * u, wy, wz, c2)) continue;
+					const float r = std::fabs(c2.x - c.x);
+					const float a = (std::min)(1.0f, u * 2.0f) * (1.0f - u / (5.0f - d0)) * 0.5f;
+					for (int k = 0; k < 4; ++k)
+						dl->AddCircleFilled(c, r * (1.0f - 0.2f * k), IM_COL32(150, 132, 108, (int)(a * 40.0f)), 24);
+				}
+			}
+			// ---- しずの面影(崩れた入口の前に、うっすらと) ----
+			if (P.ghost > 0.001f)
+			{
+				ImVec2 foot, head;
+				if (WorldToScreen(Ending::kGhostX, 0.0f, Ending::kGhostZ, foot) && WorldToScreen(Ending::kGhostX, Ending::kGhostH, Ending::kGhostZ, head))
+				{
+					const float h = foot.y - head.y;
+					const float a = P.ghost * (0.55f + 0.08f * std::sin(t * 2.3f));
+					const float sway = 2.0f * std::sin(t * 0.9f);
+					for (int k = 0; k < 6; ++k)                    // やわらかな光
+						dl->AddCircleFilled(ImVec2(foot.x, foot.y - h * 0.55f), h * (0.35f + 0.12f * k), IM_COL32(255, 244, 220, (int)(a * 16.0f)), 40);
+					// 姿(白くすけた色で2回重ねて、ふちをにじませる)
+					FbDraw(dl, FB_SHE_FRONT, ImVec2(foot.x + sway, foot.y), h, IM_COL32(235, 240, 255, (int)(a * 150.0f)));   // 白い着物の、幼いしず
+					FbDraw(dl, FB_SHE_FRONT, ImVec2(foot.x + sway + 2.0f, foot.y - 2.0f), h * 1.02f, IM_COL32(255, 250, 235, (int)(a * 60.0f)));
+					// 舞い上がる光の粒
+					for (int i = 0; i < 18; ++i)
+					{
+						const float u = std::fmod(t * 0.25f + i * 0.137f, 1.0f);
+						const float px = foot.x + (std::fmod(i * 0.618f, 1.0f) - 0.5f) * h * 0.7f + 6.0f * std::sin(t + i);
+						const float py = foot.y - h * (0.1f + 1.2f * u);
+						dl->AddCircleFilled(ImVec2(px, py), 1.5f + 1.5f * (i % 3), IM_COL32(255, 248, 225, (int)(a * 200.0f * std::sin(u * 3.14159f))));
+					}
+				}
+			}
+			// ---- 上下の黒帯 ----
+			const float bar = D.y * 0.115f * P.bars;
+			dl->AddRectFilled(ImVec2(0, 0), ImVec2(D.x, bar), IM_COL32(0, 0, 0, 255));
+			dl->AddRectFilled(ImVec2(0, D.y - bar), D, IM_COL32(0, 0, 0, 255));
+			// ---- 字幕 ----
+			int n = 0; const EndLine* L = EndingLines(n);
+			for (int i = 0; i < n; ++i)
+			{
+				const EndLine& ln = L[i];
+				if (t < ln.t0 || t > ln.t1) continue;
+				const float a = (std::min)(1.0f, (t - ln.t0) / 0.5f) * (std::min)(1.0f, (ln.t1 - t) / 0.5f);
+				const char* txt = jp ? ln.textJp : ln.textEn;
+				const std::string shown = Utf8Prefix(txt, (int)((t - ln.t0) * 22.0f));
+				if (ln.style == 1)
+				{	// 会話(名前つきの枠)
+					const float bw = (std::min)(D.x * 0.82f, 1500.0f), bh = 140.0f;
+					const ImVec2 b0((D.x - bw) * 0.5f, D.y - bar - bh - 18.0f), b1(b0.x + bw, b0.y + bh);
+					dl->AddRectFilled(b0, b1, IM_COL32(8, 8, 10, (int)(200 * a)), 8.0f);
+					dl->AddRect(b0, b1, IM_COL32(120, 110, 90, (int)(200 * a)), 8.0f, 0, 1.5f);
+					const bool guard = std::strcmp(ln.whoEn, "Guard") == 0;
+					dl->AddText(f, 26.0f, ImVec2(b0.x + 24, b0.y + 14), guard ? IM_COL32(240, 200, 120, (int)(255 * a)) : IM_COL32(150, 200, 240, (int)(255 * a)), jp ? ln.whoJp : ln.whoEn);
+					dl->AddText(f, 30.0f, ImVec2(b0.x + 24, b0.y + 52), IM_COL32(235, 235, 235, (int)(255 * a)), shown.c_str(), nullptr, bw - 48.0f);
+				}
+				else if (ln.style == 2)        // 語り(画面のまん中に)
+				{
+					dl->AddRectFilled(ImVec2(0, D.y * 0.30f), ImVec2(D.x, D.y * 0.70f), IM_COL32(0, 0, 0, (int)(90 * a)));
+					TextCenterLines(dl, shown, D.y * 0.37f, 32, IM_COL32(245, 240, 228, (int)(255 * a)));
+				}
+				else if (ln.style == 3)        // しずの声(小さく、白く)
+					TextCenter(dl, jp ? ln.textJp : ln.textEn, D.y - bar - 70.0f, 34, IM_COL32(225, 235, 255, (int)(235 * a)));
+				else                            // 心の声
+				{
+					// 影をつけて明るい景色の上でも読めるように
+					const float y0 = D.y - bar - 40.0f - 34.0f * 1.55f * (float)std::count(txt, txt + std::strlen(txt), '\n') - 34.0f;
+					TextCenterLines(dl, shown, y0 + 2.0f, 32, IM_COL32(0, 0, 0, (int)(170 * a)));
+					TextCenterLines(dl, shown, y0, 32, IM_COL32(250, 246, 236, (int)(255 * a)));
+				}
+			}
+			if (t > 3.0f && t < Ending::kClearAt - 2.0f)
+				TextCenter(dl, PadUsedRecently() ? Tr(JP("A: 次の場面へ"), "A: next scene") : Tr(JP("Enter: 次の場面へ"), "Enter: next scene"), bar * 0.5f - 10.0f, 18, IM_COL32(150, 150, 160, 200));
+			// ---- まぶしさ・最後の白 ----
+			if (P.white > 0.001f) dl->AddRectFilled(ImVec2(0, 0), D, IM_COL32(255, 252, 245, (int)(255 * P.white)));
+			return;
+		}
+		// ---- ゲームクリア ----
+		const float u = t - Ending::kClearAt;
+		const float a = (std::min)(1.0f, u / 1.5f);
+		const int k = (int)(255 * (1.0f - (std::min)(1.0f, u / 3.0f)));                 // 白 → やわらかな朝の色
+		dl->AddRectFilledMultiColor(ImVec2(0, 0), D, IM_COL32(150 + k * 105 / 255, 185 + k * 70 / 255, 220 + k * 35 / 255, 255), IM_COL32(150 + k * 105 / 255, 185 + k * 70 / 255, 220 + k * 35 / 255, 255),
+			IM_COL32(250, 228 + k * 27 / 255, 196 + k * 59 / 255, 255), IM_COL32(250, 228 + k * 27 / 255, 196 + k * 59 / 255, 255));
+		TextCenter(dl, Tr(JP("ゲームクリア"), "GAME CLEAR"), D.y * 0.28f + 3, 86, IM_COL32(60, 40, 20, (int)(120 * a)));
+		TextCenter(dl, Tr(JP("ゲームクリア"), "GAME CLEAR"), D.y * 0.28f, 86, IM_COL32(255, 250, 240, (int)(255 * a)));
+		TextCenter(dl, Tr(JP("約束は、守られた。"), "The promise was kept."), D.y * 0.28f + 112, 32, IM_COL32(70, 55, 40, (int)(255 * a)));
+		char info[96]; snprintf(info, sizeof(info), "%s  HP %d/%d", G.difficulty == 0 ? "EASY" : (G.difficulty == 1 ? "NORMAL" : "HARD"), G.p.hp, G.p.maxHp);
+		TextCenter(dl, info, D.y * 0.28f + 172, 22, IM_COL32(90, 75, 60, (int)(220 * a)));
+		if (u > 2.0f) TextCenter(dl, PadUsedRecently() ? Tr(JP("START: タイトルへ戻る"), "START: back to title") : Tr(JP("R: タイトルへ戻る"), "Press R: back to title"),
+			D.y * 0.78f, 26, IM_COL32(70, 60, 50, (int)(255 * (0.6f + 0.4f * std::sin(t * 3.0f)))));
+	}
+
 
 	// ---------- 回想: セピアの絵(図形 + FBX から描いた姿) + 語り。古いフィルムのちらつき・粒・縁の暗さ ----------
 	inline void FlashbackArt(ImDrawList* dl, int panel, ImVec2 o, float W, float H, float t)
@@ -777,6 +938,18 @@ namespace GameUI
 	{
 		FbDraw(dl, img, ImVec2(o.x + fx * W, o.y + fy * H), fh * H, tint, flip);
 	}
+	// 動く人物(コマ送り)。anim の絵が無ければ still(止まった絵)で描く。fps = 1秒あたりのコマ
+	inline void FilmActorAnim(ImDrawList* dl, int anim, int still, ImVec2 o, float W, float H, float fx, float fy, float fh, ImU32 tint, bool flip, float time, float fps)
+	{
+		const FbImg& im = FbImages()[anim];
+		const int n = FbFrames(anim);
+		if (!im.id || n <= 1) { FilmActor(dl, still, o, W, H, fx, fy, fh, tint, flip); return; }
+		const int f = ((int)(time * fps)) % n;
+		const float h = fh * H, w = h * im.aspect / (float)n;
+		const ImVec2 b(o.x + fx * W, o.y + fy * H);
+		const float u0 = (float)f / n, u1 = (float)(f + 1) / n;
+		dl->AddImage(ImTextureRef(im.id), ImVec2(b.x - w * 0.5f, b.y - h), ImVec2(b.x + w * 0.5f, b.y), ImVec2(flip ? u1 : u0, 0.0f), ImVec2(flip ? u0 : u1, 1.0f), tint);
+	}
 	// 灯りのゆらめき(提灯・松明)
 	inline void FilmGlow(ImDrawList* dl, ImVec2 p, float r, float t, float seed, ImU32 col)
 	{
@@ -820,14 +993,24 @@ namespace GameUI
 		const char* jw[2] = { JP("かぞくに あいたい"), JP("わたしの からだを かえして") };
 		const char* ew[2] = { "I want my family", "give my body back" };
 		const bool jp = JpFont() != nullptr;
+		const int img[2] = { jp ? FB_WORDS_JP0 : FB_WORDS_EN0, jp ? FB_WORDS_JP1 : FB_WORDS_EN1 };
 		const int n = (int)(k * 16.0f);
-		for (int i = 0; i < n; ++i)
+		for (int i = 0; i <= n && i < 16; ++i)
 		{
 			const float x = 0.06f + std::fmod(i * 0.377f, 0.80f), y = 0.08f + std::fmod(i * 0.291f, 0.70f);
 			const float sz = H * (0.035f + 0.02f * std::fmod(i * 0.53f, 1.0f));
-			const float a = (std::min)(1.0f, k * 16.0f - i);
-			const char* w = jp ? jw[i % 2] : ew[i % 2];
-			dl->AddText(UIFont(), sz, ImVec2(o.x + x * W, o.y + y * H), IM_COL32(225, 228, 235, (int)(150 * a * (0.8f + 0.2f * std::sin(t * 2.0f + i)))), w);
+			const float a = (std::min)(1.0f, k * 16.0f - i);          // 0→1: 左から糸が編まれていく
+			if (a <= 0.0f) continue;
+			const float sway = 0.6f + 0.4f * std::sin(t * 1.3f + i);   // 糸のきらめき
+			const FbImg& im = FbImages()[img[i % 2]];
+			if (im.id)
+			{	// 糸で書かれた文字の絵(高さ sz の文字が、絵の高さの約 0.55)
+				const float h = sz / 0.55f, w = h * im.aspect;
+				const ImVec2 p0(o.x + x * W, o.y + y * H - h * 0.2f);
+				dl->AddImage(ImTextureRef(im.id), p0, ImVec2(p0.x + w * a, p0.y + h), ImVec2(0, 0), ImVec2(a, 1), IM_COL32(235, 240, 250, (int)(255 * (0.75f + 0.25f * sway))));
+			}
+			else
+				dl->AddText(UIFont(), sz, ImVec2(o.x + x * W, o.y + y * H), IM_COL32(225, 228, 235, (int)(150 * a * (0.8f + 0.2f * sway))), jp ? jw[i % 2] : ew[i % 2]);
 		}
 	}
 	// 研究室(檻)。bars = 格子を描くか
@@ -917,7 +1100,7 @@ namespace GameUI
 			const float mx = 0.80f - 0.35f * (pt / dur);
 			const float bob = 0.005f * std::fabs(std::sin(pt * 3.4f));
 			FilmBeam(dl, ImVec2(o.x + (mx - 0.03f) * W, o.y + 0.58f * H), ImVec2(o.x + (mx - 0.55f) * W, o.y + 0.75f * H), H * 0.18f, 38);
-			FilmActor(dl, FB_YOUNG_SIDE, o, W, H, mx, 1.0f - bob, 0.74f, FCol(0.42f, 0.40f, 0.38f, 1));   // 若い頃の「私」
+			FilmActorAnim(dl, FB_YOUNG_WALK, FB_YOUNG_SIDE, o, W, H, mx, 1.0f - bob * 0.3f, 0.74f, FCol(0.42f, 0.40f, 0.38f, 1), false, pt, 11.0f);   // 若い頃の「私」(歩く)
 			break;
 		}
 		case 5:   // 奇妙な祭壇の前で、眠りにつく
@@ -947,7 +1130,11 @@ namespace GameUI
 				const float x = o.x + W * (0.22f + i * 0.047f);
 				dl->AddRectFilled(ImVec2(x, o.y + H * 0.10f), ImVec2(x + W * 0.006f, o.y + H * 0.86f), IM_COL32(30, 40, 44, 255));
 			}
-			FilmActor(dl, FB_YOUNG_SIDE, o, W, H, 0.12f, 1.02f, 0.80f, FCol(0.52f, 0.60f, 0.64f, 1), true);
+			{	// 左から歩いてきて、檻の前で立ち止まる
+				const float walkK = TSm(pt / 4.0f);
+				if (pt < 4.0f) FilmActorAnim(dl, FB_YOUNG_WALK, FB_YOUNG_SIDE, o, W, H, -0.12f + 0.24f * walkK, 1.02f, 0.80f, FCol(0.52f, 0.60f, 0.64f, 1), true, pt, 11.0f);
+				else FilmActor(dl, FB_YOUNG_SIDE, o, W, H, 0.12f, 1.02f, 0.80f, FCol(0.52f, 0.60f, 0.64f, 1), true);
+			}
 			break;
 		}
 		case 8:   // 話さない・目を開けない・食べない(皿は手つかずのまま)
@@ -961,7 +1148,7 @@ namespace GameUI
 				const float x = o.x + W * (0.22f + i * 0.047f);
 				dl->AddRectFilled(ImVec2(x, o.y + H * 0.10f), ImVec2(x + W * 0.006f, o.y + H * 0.86f), IM_COL32(30, 40, 44, 255));
 			}
-			FilmActor(dl, FB_YOUNG_FRONT, o, W, H, 0.88f, 1.03f, 0.82f, FCol(0.50f, 0.58f, 0.62f, 1));
+			FilmActorAnim(dl, FB_YOUNG_TALK, FB_YOUNG_FRONT, o, W, H, 0.88f, 1.03f, 0.82f, FCol(0.50f, 0.58f, 0.62f, 1), false, pt, 8.0f);   // 話しかける(返事はない)
 			break;
 		}
 		case 9:   // 壁の糸の文字が、日に日に増えていく。彼女は泣いている
@@ -988,7 +1175,7 @@ namespace GameUI
 			FilmGlow(dl, ImVec2(o.x + 0.50f * W, o.y + 0.45f * H), H * 0.12f, t, 1.0f, IM_COL32(255, 190, 110, 255));
 			FilmActor(dl, FB_AR_SIDE, o, W, H, 0.62f, 0.95f, 0.78f, FCol(0.95f, 0.78f, 0.62f, 1));
 			FilmActor(dl, FB_SHE_FRONT, o, W, H, 0.62f, 0.90f, 0.46f, FCol(1.0f, 0.95f, 0.88f, 0.22f * fadeIn(3.0f, 7.0f)));   // 本当は、ただの娘
-			FilmActor(dl, FB_YOUNG_FRONT, o, W, H, 0.30f, 1.02f, 0.80f, FCol(0.95f, 0.80f, 0.66f, 1));
+			FilmActorAnim(dl, FB_YOUNG_TALK, FB_YOUNG_FRONT, o, W, H, 0.30f, 1.02f, 0.80f, FCol(0.95f, 0.80f, 0.66f, 1), false, pt, 7.0f);   // 語りかける
 			break;
 		}
 		case 12:  // 所長に。研究は雇った研究員たちへ(冷たい研究室、檻、人影がいくつも)
@@ -1006,9 +1193,11 @@ namespace GameUI
 			FilmActor(dl, FB_OLD_BACK, o, W, H, 0.06f, 0.84f, 0.42f, FCol(0.30f, 0.30f, 0.30f, 1.0f - leave));
 			// 入れかわりに、研究員たちが檻を囲む。先頭は、所長の座を狙う優秀な男(薬びんを手に、笑っている)
 			const float in = fadeIn(3.5f, 6.0f);
-			FilmActor(dl, FB_RES_SIDE, o, W, H, 0.84f, 1.03f, 0.78f, FCol(0.06f, 0.07f, 0.08f, in));          // ほかの研究員たち(暗がりの白衣)
+			const float enter = TSm((pt - 3.5f) / 3.5f);                // 右から歩いて入ってくる
+			if (pt < 7.0f) FilmActorAnim(dl, FB_RES_WALK, FB_RES_SIDE, o, W, H, 1.12f - 0.28f * enter, 1.03f, 0.78f, FCol(0.06f, 0.07f, 0.08f, in), false, pt, 11.0f);   // ほかの研究員たち(暗がりの白衣)
+			else FilmActor(dl, FB_RES_SIDE, o, W, H, 0.84f, 1.03f, 0.78f, FCol(0.06f, 0.07f, 0.08f, in));
 			FilmActor(dl, FB_RES_FRONT, o, W, H, 0.96f, 1.08f, 0.90f, FCol(0.05f, 0.06f, 0.07f, in));
-			FilmActor(dl, FB_RES_FRONT, o, W, H, 0.20f, 1.04f, 0.86f, FCol(0.60f, 0.72f, 0.70f, in));
+			FilmActorAnim(dl, FB_RES_TALK, FB_RES_FRONT, o, W, H, 0.20f, 1.04f, 0.86f, FCol(0.60f, 0.72f, 0.70f, in), false, pt, 8.0f);   // 所長の座を狙う男(薬びんを手に、笑いながら)
 			break;
 		}
 		case 13:  // 過ち: 赤い闇。研究員たちは倒れ、「私」は逃げる
@@ -1175,6 +1364,24 @@ namespace GameUI
 			TextCenter(dl, (PadUsedRecently() ? Tr(JP("START でやり直す"), "Press START to retry") : Tr(JP("R キーでやり直す"), "Press R to retry")), D.y * 0.40f + 84, 28, IM_COL32(230, 230, 230, 255));
 	}
 
+	// 隠れ場所の火のまわりの、やわらかな光のにじみ(壁の向こうの火には出さない)
+	inline void DrawFireGlow(ImDrawList* dl, GameData& G, LevelData& L, float time)
+	{
+		for (const FireDef& f : L.fires)
+		{
+			const float dx = f.x - G.p.x, dz = f.z - G.p.z, d = std::sqrt(dx * dx + dz * dz);
+			if (d > 16.0f || (d > 2.0f && !StealthImpl::HasLOS(G.p.x, G.p.z, f.x, f.z))) continue;
+			float b, jx, jy, jz; FireFlicker(time, f.phase, b, jx, jy, jz);
+			ImVec2 c, c2;
+			const float fy = f.y + kFireFlameY + 0.02f;
+			if (!WorldToScreen(f.x + jx, fy, f.z + jz, c) || !WorldToScreen(f.x + jx + 0.5f, fy, f.z + jz, c2)) continue;
+			const float r = std::fabs(c2.x - c.x) + 2.0f;                 // 0.5m ぶんの大きさ
+			const float a = b * (std::min)(1.0f, 3.0f / (d + 0.5f));
+			for (int k = 0; k < 5; ++k)
+				dl->AddCircleFilled(c, r * (0.25f + 0.22f * k), IM_COL32(255, 150, 60, (int)(a * (26 - 4 * k))), 32);
+			dl->AddCircleFilled(c, r * 0.07f, IM_COL32(255, 230, 170, (int)(a * 120)), 16);
+		}
+	}
 	inline void DrawGameUI(float& diffuseMul, float& ambientMul)
 	{
 		LevelData& L = Level(); GameData& G = Game();
@@ -1193,7 +1400,10 @@ namespace GameUI
 		default: break;
 		}
 		if (G.state == GameState::Cinematic && G.cine.type == 5) { DrawFlashback(dl, D, G); return; }
+		if (G.state == GameState::Cinematic && G.cine.type == 6) { DrawArrivalOverlay(dl, D, G); return; }   // 冒頭: タクシーでトンネルへ
 		if (G.state == GameState::Cinematic) { DrawCinematicOverlay(dl, D, G); return; }
+		if (G.state == GameState::Playing || G.state == GameState::Devoured || (G.state == GameState::Cinematic && G.cine.type != 5 && G.cine.type != 6))
+			DrawFireGlow(ImGui::GetBackgroundDrawList(), G, L, FireTime());
 		if (G.state == GameState::Playing && G.reading >= 0) { DrawNoteOverlay(dl, D, G); return; }
 
 		// ---------- 全体マップ(Mキー) ----------

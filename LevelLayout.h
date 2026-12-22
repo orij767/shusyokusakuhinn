@@ -47,6 +47,8 @@ struct WebDef
 	bool  block = false;
 	float cut = 0.0f;          // 切断の進み(秒) ※実行時
 	bool  torn = false;        // 切れた ※実行時
+	float tornT = 0.0f;        // 切れてからの時間(ちぎれて消えていく演出) ※実行時
+	float snipT = 0.0f;        // 切っている間の「プツッ」の間隔 ※実行時
 	// 飾りの巣(当たり判定なし): kind 0=幕(通常) / 1=壁の角の扇形 / 2=天井いっぱいの円網。pitch 1=天井に水平。hubSide: 扇の要が右(1)か左(0)か
 	bool  decor = false;
 	int   kind = 0;
@@ -56,7 +58,20 @@ struct WebDef
 };
 // 飾り(頭蓋骨・骨・卵・まゆ)。type 0=頭蓋骨 1=骨 2=卵 3=まゆ(天井からぶら下がる)
 struct PropDef { int type = 0; float x = 0, y = 0, z = 0, yaw = 0, scale = 1.0f, tilt = 0.0f; };   // 0 頭蓋骨 1 骨 2 卵 3 繭 4 ベッド 5 本棚 6 椅子 7 書類の山 8 棚(低い)
-struct Lamp { float x, y, z; float r, g, b; float range; bool flicker; };
+struct Lamp { float x, y, z; float r, g, b; float range; bool flicker; int kind = 0; float phase = 0.0f; };   // kind 0 = 天井の非常灯(下向き) / 1 = 火(ろうそく・ランタン。全方向・ゆらぐ)
+// 隠れ場所の火(ろうそく・ランタン)。y = 置いてある面の高さ。kind 0 = ろうそく3本 / 1 = ランタン
+struct FireDef { float x, y, z; int kind; float phase; };
+constexpr float kFireFlameY = 0.17f;           // 置いた面から炎の根もとまで(ろうそく・ランタン共通)
+inline float& FireTime() { static float t = 0.0f; return t; }   // 火のゆらぎの時計(描画と画面の光のにじみで同じ時間を使う)
+// 火のゆらぎ: 明るさ(0.6〜1.05くらい)と、炎の位置のゆれ(数cm。影がゆらめく)
+inline void FireFlicker(float t, float ph, float& bright, float& dx, float& dy, float& dz)
+{
+	bright = 0.80f + 0.10f * std::sin(t * 11.0f + ph) + 0.07f * std::sin(t * 23.7f + ph * 2.0f) + 0.05f * std::sin(t * 41.3f + ph * 3.1f);
+	if (std::sin(t * 0.73f + ph * 1.9f) > 0.96f) bright *= 0.72f + 0.2f * std::sin(t * 30.0f);      // ときどき風で炎が伏せる
+	dx = 0.018f * std::sin(t * 9.1f + ph) + 0.008f * std::sin(t * 21.0f + ph * 2.3f);
+	dz = 0.018f * std::sin(t * 7.3f + ph * 1.7f) + 0.008f * std::sin(t * 17.0f + ph);
+	dy = 0.012f * std::sin(t * 13.0f + ph * 0.7f);
+}
 struct NoteDef { float x, z, y, yaw; int id; };     // メモ(机の上)。id → NoteTexts.h の文章
 struct NoteSpot { float x, z, yaw; };              // メモを置ける小部屋の机の位置
 struct SpiderlingDef                // 巣にとまっている小さな頭蓋骨の子グモ(web 番号の巣の、u,v の位置)
@@ -87,7 +102,8 @@ struct StageData
 	std::vector<WebDef>   webs;               // クモの巣
 	std::vector<PropDef>  props;              // 飾り(頭蓋骨・卵など)
 	bool  hasHub = false; float hubX = 0, hubZ = 0;   // ボスが出てくる天井の巣の中心
-	std::vector<Lamp>     lamps;              // 非常灯(スポット)
+	std::vector<Lamp>     lamps;              // 非常灯(スポット)と火の灯り
+	std::vector<FireDef>  fires;              // 隠れ場所のろうそく・ランタン(見た目。灯りは lamps の kind=1)
 	std::vector<Vec2f> patrol;                // 巡回ポイント
 	bool patrolLoop = false;                  // true: ぐるぐる周回 / false: 往復
 	WalkRect exitRect = { 0, 0, 0, 0 };       // 出口
@@ -282,6 +298,8 @@ namespace LevelBuild
 	inline void BigHall(Cursor& c, int n, float lum = 0.5f)
 	{
 		Piece("small_to_big_sewer", c.x, 0, c.z, c.dir, lum);                    // 入口の壁(厚みは手前側)
+		Piece("fill_hall_end", c.x, 0, c.z, c.dir, lum);                         // 入口の壁の上(高さ7m〜天井)のすき間をふさぐ
+		const Cursor h0 = c;                                                      // 大水路の入口(巣の位置の基準)
 		for (int i = 0; i < n; ++i)
 		{
 			float dx, dz; Rot(c.dir, 0, 8.0f * (i + 1), dx, dz);                 // 水路ブロックは終端側を原点にして置く
@@ -299,6 +317,27 @@ namespace LevelBuild
 		float ex, ez; Rot(c.dir, 0, 8.0f * n, ex, ez);
 		c.x += ex; c.z += ez;
 		Piece("small_to_big_sewer", c.x, 0, c.z, (c.dir + 2) % 4, lum);          // 出口の壁(厚みは奥側)
+		Piece("fill_hall_end", c.x, 0, c.z, (c.dir + 2) % 4, lum);               // 出口の壁の上のすき間をふさぐ
+		// ---- 巨大なクモの巣: 天井いっぱいの円網 / 両端の壁の上に張った大きな幕 / 天井の角の扇 ----
+		const int ax = (h0.dir % 2 == 0) ? 0 : 1;                               // 水路を横切る向き
+		const float L = 8.0f * n;
+		for (int k = 0; k < (n + 1) / 2; ++k)
+		{
+			float wx, wz; Rot(h0.dir, -0.2f, 8.0f + 16.0f * k, wx, wz);
+			WebCeil(h0.x + wx, h0.z + wz, 7.0f, 15.0f, 9.5f);
+		}
+		for (int e = 0; e < 2; ++e)
+		{
+			const float lz = e == 0 ? 1.2f : L - 1.2f;
+			float wx, wz; Rot(h0.dir, -0.2f, lz, wx, wz);
+			WebDef d; d.x = h0.x + wx; d.z = h0.z + wz; d.axis = ax; d.w = 9.6f; d.h = 5.2f; d.decor = true; d.kind = 0; d.y = 4.6f;   // 頭より高い所の幕(通れる)
+			Level().webs.push_back(d);
+			for (int sd = 0; sd < 2; ++sd)
+			{
+				float fx, fz; Rot(h0.dir, sd ? 3.6f : -3.9f, e == 0 ? 2.5f : L - 2.5f, fx, fz);
+				WebFan(h0.x + fx, h0.z + fz, ax ^ 1, 4.5f, 4.5f, sd, 5.0f);
+			}
+		}
 	}
 	// --- 鉄格子の隠し部屋(下水道): 枝の口に格子の戸を置き、奥は敵が入れない。戸の隙間は人が通れる幅だけ ---
 	inline void BarredAlcove(const Cursor& b, float lum = 0.3f)
@@ -441,6 +480,23 @@ namespace LevelBuild
 		Level().exitRect = WorldRect(c.x, c.z, c.dir, -kHalfW, -1.3f, kHalfW, -0.2f);
 		float bx, bz; Rot(c.dir, 0, -2.0f, bx, bz);
 		Level().patrol.push_back({ c.x + bx, c.z + bz });        // 巡回の端(出口の2m手前)
+	}
+	// --- 次のステージへ続く通路(飾り。歩けない)。出口の格子の向こうに見える。奥に、次の場所の灯り ---
+	inline void Beyond(Cursor c, int n, float lum, int turn, float lr, float lg, float lb)
+	{
+		LevelData& Lv = Level();
+		const size_t w0 = Lv.walk.size();
+		Straight(c, n, lum);
+		if (turn > 0) TurnRight(c, lum * 0.8f); else if (turn < 0) TurnLeft(c, lum * 0.8f);
+		Lv.walk.resize(w0);
+		float lx, lz; Rot(c.dir, 0, -1.5f, lx, lz);
+		Lv.lamps.push_back({ c.x + lx, 3.0f, c.z + lz, lr, lg, lb, 8.0f, true });
+	}
+	// --- 前のステージから来た所(スタートのうしろ): 閉じた鉄格子の扉と、その向こうへ続く通路 ---
+	inline void CameFrom(Cursor c, int n, float lum, int turn, float lr, float lg, float lb)
+	{
+		Piece("metal_bars_with_door", c.x, 0.0f, c.z, c.dir, lum);
+		Beyond(c, n, lum, turn, lr, lg, lb);
 	}
 }
 
@@ -623,9 +679,55 @@ inline void PlaceNotes(std::initializer_list<int> ids)
 }
 
 // 非常灯(スポット): 通れる通路の中心線に一定間隔で置く(隠し部屋・しゃがみ通路は除く)
+// 火を置く(見た目 + 全方向にゆらぐ灯り)
+inline void AddFire(float x, float y, float z, int kind)
+{
+	LevelData& L = Level();
+	const float ph = 1.7f * (float)L.fires.size() + x * 0.37f + z * 0.21f;
+	L.fires.push_back({ x, y, z, kind, ph });
+	Lamp l = { x, y + kFireFlameY + 0.03f, z, 1.0f, 0.52f, 0.20f, kind == 1 ? 5.5f : 4.2f, false };
+	if (kind == 1) { l.r = 1.15f; l.g = 0.62f; l.b = 0.26f; }   // ランタンは少し明るい
+	l.kind = 1; l.phase = ph;
+	L.lamps.push_back(l);
+}
+// 隠れ場所(敵が入れない部屋)の奥の角に、火をひとつ置く。kind 0 = ろうそく / 1 = ランタン
+inline void HideFires(int kind, float baseY = 0.0f)
+{
+	LevelData& L = Level();
+	for (size_t i = 0; i < L.walk.size(); ++i)
+	{
+		const WalkRect& w = L.walk[i];
+		if (!w.enemyBlocked || (w.x1 - w.x0) * (w.z1 - w.z0) < 1.6f) continue;      // 小さな戸口は飛ばす(部屋だけ)
+		// 入口 = いちばん近い「敵も通れる」床。その反対側の角に置く
+		const float cx = (w.x0 + w.x1) * 0.5f, cz = (w.z0 + w.z1) * 0.5f;
+		float ex = cx, ez = cz, bd = 1e9f;
+		for (const WalkRect& o : L.walk)
+		{
+			if (o.enemyBlocked) continue;
+			const float qx = (std::max)(o.x0, (std::min)(cx, o.x1)), qz = (std::max)(o.z0, (std::min)(cz, o.z1));
+			const float d = (qx - cx) * (qx - cx) + (qz - cz) * (qz - cz);
+			if (d < bd) { bd = d; ex = qx; ez = qz; }
+		}
+		float best = -1.0f, fx = cx, fz = cz;
+		const float in = 0.35f;
+		for (int k = 0; k < 4; ++k)
+		{
+			const float x = (k & 1) ? w.x1 - in : w.x0 + in, z = (k & 2) ? w.z1 - in : w.z0 + in;
+			const float d = (x - ex) * (x - ex) + (z - ez) * (z - ez);
+			if (d > best) { best = d; fx = x; fz = z; }
+		}
+		bool tooNear = false;
+		for (const FireDef& f : L.fires) if ((f.x - fx) * (f.x - fx) + (f.z - fz) * (f.z - fz) < 36.0f) tooNear = true;   // 同じ部屋には1つ
+		if (!tooNear) AddFire(fx, baseY, fz, kind);
+	}
+}
+
+constexpr float kLampSpacingMul = 1.5f;         // 天井の灯りの間かく(大きいほど暗い所が増える)
 inline void AutoLamps(float spacing, float r, float g, float b, float range, bool flicker = true, float phase = 0.5f)
 {
 	LevelData& L = Level();
+	HideFires(L.stage == 2 ? 0 : 1, L.stage == 0 ? 0.1f : 0.0f);   // 隠れ場所の火: 地下施設はろうそく / トンネル・下水道はランタン(トンネルの床板の上面は 0.1m)
+	spacing *= kLampSpacingMul;
 	for (const WalkRect& w : L.walk)
 	{
 		if (w.enemyBlocked || w.needCrouch) continue;
@@ -722,6 +824,7 @@ inline void BuildStage_Tunnel()
 	Mark(c);
 	Straight(c, 2, 0.25f, 1);
 	ExitGate(c, 0.25f);                                            // 出口 → 下水道へ
+	Beyond(c, 2, 0.2f, -1, 0.35f, 0.8f, 0.4f);                     // 格子の向こう: 下水道へ続く通路(青緑の灯り)
 
 	// クモの巣(本線をふさぐ幕。触れると遅くなる)
 	Web(0.0f, 17.5f, 0, 3.4f, false, 3.4f);
@@ -752,7 +855,12 @@ inline void BuildStage_Sewer()
 	WaterFlag() = true; CeilVal() = 3.6f;
 	L.waterSpiders = true;
 
-	Cursor back = { 0, -4, 2 };  DeadEnd(back, 0.5f);
+	{	// スタートのうしろ: トンネルから下りてきた通路(閉じた鉄格子の向こう)
+		Cursor back = { 0, -4, 2 };
+		const bool wf = WaterFlag(); WaterFlag() = false;
+		CameFrom(back, 2, 0.45f, +1, 1.0f, 0.6f, 0.25f);          // トンネルの作業灯の色
+		WaterFlag() = wf;
+	}
 	Cursor c = { 0, -4, 0 };
 	Mark({ 0, -3, 0 });
 	Straight(c, 1, 0.5f);
@@ -815,6 +923,7 @@ inline void BuildStage_Sewer()
 	Straight(c, 2, 0.2f);
 	ExitGate(c, 0.2f);                                             // → 地下施設へ
 	WaterFlag() = false;
+	Beyond(c, 2, 0.25f, +1, 0.75f, 0.85f, 0.95f);                  // 格子の向こう: 地下施設へ続く通路(白い蛍光灯の色)
 	L.patrol.resize(patrolKeep);                                   // 出口側の巡回点は消す: 大水路の先に敵を残さない
 
 	// 前半の敵3匹
@@ -875,6 +984,7 @@ inline void BuildStage_Facility()
 	auto O = [&](int k) { return rOld + k; };                          // 旧マップの行 → 新しい行
 
 	g.Set(6, 0, SideN, EdgeExit);                                     // 出口の扉
+	g.Set(6, (int)g.rows.size() - 1, SideS, EdgeExit);                // スタートのうしろ: 下水道から入ってきた扉(閉じている)
 	g.Set(6, O(0), SideN, EdgeDoor);                                  // 入口の通路 ↔ 研究室(ドア)
 	g.Set(6, O(9), SideN, EdgeDoor);                                  // スタートの通路 → 南の廊下
 	for (int c = 4; c <= 8; ++c)                                      // 制御室: 壁で囲い、北と南に1か所ずつドア
@@ -1101,6 +1211,7 @@ inline void BuildStage_House()
 	           ".....",      // r1: 居間
 	           "##.##" };    // r2: 玄関
 	g.Set(2, 2, SideN, EdgeDoor);                                     // 玄関 → 居間
+	g.Set(2, 2, SideS, EdgeExit);                                     // 玄関の扉(地下施設から上がってきた。閉じている)
 	g.Set(0, 0, SideS, EdgeWall); g.Set(1, 0, SideS, EdgeDoor);       // 居間 → 書斎
 	g.Set(4, 0, SideS, EdgeWall); g.Set(3, 0, SideS, EdgeDoor);       // 居間 → 寝室
 	g.lumFn = [](int, int, float) -> float { return 0.75f; };
@@ -1110,9 +1221,7 @@ inline void BuildStage_House()
 	// ---- 暖かい部屋の灯り ----
 	const float wr = 1.0f, wg = 0.72f, wb = 0.42f;
 	L.lamps.push_back({ 0.0f, 3.4f, 2.0f, wr, wg, wb, 7.0f, false });          // 玄関
-	L.lamps.push_back({ -5.0f, 3.4f, 6.0f, wr, wg, wb, 9.0f, false });         // 居間
-	L.lamps.push_back({ 5.0f, 3.4f, 6.0f, wr, wg, wb, 9.0f, true });
-	L.lamps.push_back({ -6.0f, 3.4f, 10.0f, wr, wg, wb, 9.0f, false });        // 書斎
+	L.lamps.push_back({ 5.0f, 3.4f, 6.0f, wr * 0.6f, wg * 0.6f, wb * 0.6f, 8.0f, true });   // 居間(切れかけの電球。ほかの部屋はろうそくだけ)
 	L.lamps.push_back({ 6.0f, 3.4f, 10.0f, 0.9f, 0.55f, 0.35f, 8.0f, true });  // 寝室(ちらつく)
 	// ---- 家具 ----
 	Prop(5, -9.4f, 0.0f, 6.0f, 1.5708f, 1.0f);        // 居間: 本棚(西の壁)
@@ -1140,6 +1249,12 @@ inline void BuildStage_House()
 	L.noteSpots.push_back({ 4.2f, 9.4f, 0.0f });      // 寝室: 実験記録
 	L.noteSpots.push_back({ 6.6f, 11.0f, 3.1416f });  // 寝室: 所長の日記(ベッドのそば)
 	PlaceNotes({ 10, 11, 12, 13, 14 });
+	for (size_t i = 0; i < L.notes.size(); ++i)                            // 日記の置かれた机に、ろうそく
+	{
+		const NoteDef& n = L.notes[i];
+		const float yr = n.yaw;
+		AddFire(n.x + std::cos(yr) * 0.42f, n.y - 0.01f, n.z - std::sin(yr) * 0.42f, 0);
+	}
 	L.flashbackNote = 14;
 }
 

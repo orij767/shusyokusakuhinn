@@ -14,6 +14,40 @@
 
 static float g_dt = 1.0f / 60.0f;
 
+// ---- 灯りを選ぶ: プレイヤーに近い4つ(0番は影を落とす)。火は壁の向こうなら選ばない ----
+//   DrawWorld(照らす)と Draw(影の深度マップ)で同じ結果になるよう、ここだけで選ぶ
+struct LampPick { int idx[4]; DirectX::XMFLOAT3 pos[4]; float mul[4]; };
+static LampPick PickLamps(const LevelData& L, const GameData& G, float time)
+{
+	LampPick P; float bd[4];
+	for (int k = 0; k < 4; ++k) { P.idx[k] = -1; bd[k] = 1e9f; P.mul[k] = 0.0f; P.pos[k] = { 0, 0, 0 }; }
+	for (int i = 0; i < (int)L.lamps.size(); ++i)
+	{
+		const Lamp& lp = L.lamps[i];
+		const float dd = (lp.x - G.p.x) * (lp.x - G.p.x) + (lp.z - G.p.z) * (lp.z - G.p.z);
+		if (lp.kind == 1 && (dd > lp.range * lp.range * 1.6f || (dd > 2.5f * 2.5f && !StealthImpl::HasLOS(G.p.x, G.p.z, lp.x, lp.z)))) continue;   // 見えない火は使わない
+		for (int k = 0; k < 4; ++k) if (dd < bd[k])
+		{
+			for (int m = 3; m > k; --m) { bd[m] = bd[m - 1]; P.idx[m] = P.idx[m - 1]; }
+			bd[k] = dd; P.idx[k] = i; break;
+		}
+	}
+	for (int k = 0; k < 4; ++k)
+	{
+		if (P.idx[k] < 0) continue;
+		const Lamp& lp = L.lamps[P.idx[k]];
+		float f = 1.0f, dx = 0, dy = 0, dz = 0;
+		if (lp.kind == 1) FireFlicker(time, lp.phase, f, dx, dy, dz);     // 火: ゆらいで、炎の位置も少し動く(影がゆらめく)
+		else if (lp.flicker)                                             // 壊れかけの灯り: ときどき一瞬消える
+		{
+			f = 0.82f + 0.18f * sinf(time * 23.0f + P.idx[k] * 7.0f) * sinf(time * 9.0f + P.idx[k]);
+			if (sinf(time * 1.3f + P.idx[k] * 2.1f) > 0.995f) f *= 0.4f;
+		}
+		P.mul[k] = f; P.pos[k] = { lp.x + dx, lp.y + dy, lp.z + dz };
+	}
+	return P;
+}
+
 void SceneVisual::Init()
 {
 	m_time = 0.0f;
@@ -110,6 +144,9 @@ void SceneVisual::DrawWorld()
 			return vis;
 		};
 
+	// ---- エンディング: 地上の景色だけを描く(SceneVisualEnding.cpp) ----
+	if (G.state == GameState::GameClear || (G.state == GameState::Cinematic && G.cine.type == 6)) { DrawEndingWorld(mat, frustum); return; }   // 冒頭のタクシーも地上
+
 	// 全体のちらつき
 	const float flick = 1.0f - L.flicker * (0.5f + 0.5f * sinf(m_time * 37.0f) * sinf(m_time * 13.0f + 1.0f));
 
@@ -137,31 +174,19 @@ void SceneVisual::DrawWorld()
 	memcpy(&extra[11], &m_flashVP, sizeof(XMFLOAT4X4));          // 影: 懐中電灯 / 非常灯から見た View*Proj(転置済み)
 	memcpy(&extra[15], &m_lampVP, sizeof(XMFLOAT4X4));
 	extra[19] = { m_flashShadowOn ? 1.0f : 0.0f, m_lampShadowOn ? 1.0f : 0.0f, 1.0f / (float)kShadowSize, m_shadowBias };
+	FireTime() = m_time;
+	const LampPick lampPick = PickLamps(L, G, m_time);
+	for (int k = 0; k < 4; ++k)
 	{
-		int best[4] = { -1, -1, -1, -1 }; float bd[4] = { 1e9f, 1e9f, 1e9f, 1e9f };
-		for (int i = 0; i < (int)L.lamps.size(); ++i)
-		{
-			const Lamp& lp = L.lamps[i];
-			const float dd = (lp.x - G.p.x) * (lp.x - G.p.x) + (lp.z - G.p.z) * (lp.z - G.p.z);
-			for (int k = 0; k < 4; ++k) if (dd < bd[k])
-			{
-				for (int m = 3; m > k; --m) { bd[m] = bd[m - 1]; best[m] = best[m - 1]; }
-				bd[k] = dd; best[k] = i; break;
-			}
-		}
-		for (int k = 0; k < 4; ++k)
-		{
-			if (best[k] < 0) { extra[3 + k] = { 0, 0, 0, 1.0f }; extra[7 + k] = { 0, 0, 0, 1.0f }; continue; }
-			const Lamp& lp = L.lamps[best[k]];
-			float f = 1.0f;
-			if (lp.flicker)     // 壊れかけの灯り: ときどき一瞬消える
-			{
-				f = 0.82f + 0.18f * sinf(m_time * 23.0f + best[k] * 7.0f) * sinf(m_time * 9.0f + best[k]);
-				if (sinf(m_time * 1.3f + best[k] * 2.1f) > 0.995f) f *= 0.4f;
-			}
-			extra[3 + k] = { lp.x, lp.y, lp.z, lp.range };
+		if (lampPick.idx[k] < 0) { extra[3 + k] = { 0, 0, 0, 1.0f }; extra[7 + k] = { 0, 0, 0, 1.0f }; continue; }
+		const Lamp& lp = L.lamps[lampPick.idx[k]];
+		const float f = lampPick.mul[k];
+		const XMFLOAT3& q = lampPick.pos[k];
+		extra[3 + k] = { q.x, q.y, q.z, lp.kind == 1 ? lp.range : lp.range * m_lampRangeMul };
+		if (lp.kind == 1)    // 火: 全方向(円すいなし)。ゆらぎで少し赤くなる
+			extra[7 + k] = { lp.r * m_firePower * f, lp.g * m_firePower * f * (0.92f + 0.08f * f), lp.b * m_firePower * f * f, -2.0f };
+		else
 			extra[7 + k] = { lp.r * m_lampPower * f, lp.g * m_lampPower * f, lp.b * m_lampPower * f, cosf(XMConvertToRadians(m_lampAngle)) };
-		}
 	}
 
 	auto lightFor = [&](float lit, XMFLOAT4* out) {
@@ -329,6 +354,42 @@ void SceneVisual::DrawWorld()
 			}
 			return top;
 		};
+	// ---- 隠れ場所の火: ろうそく / ランタン(灯りの深度マップには入れない。自分の光をさえぎってしまうので) ----
+	if (m_pass != 2 && !L.fires.empty())
+	{
+		Model* wax = GetObj<Model>("FP_candle_wax"); Model* dish = GetObj<Model>("FP_candle_dish"); Model* wick = GetObj<Model>("FP_candle_wick");
+		Model* flame = GetObj<Model>("FP_flame"); Model* frame = GetObj<Model>("FP_lantern_frame"); Model* glass = GetObj<Model>("FP_lantern_glass");
+		const XMFLOAT4 noE = { 0, 0, 0, 0 };
+		for (const FireDef& f : L.fires)
+		{
+			if (!sphereVisible(XMFLOAT3(f.x, f.y + 0.2f, f.z), 0.5f)) continue;
+			float b, dx, dy, dz; FireFlicker(m_time, f.phase, b, dx, dy, dz);
+			const XMMATRIX base = XMMatrixRotationY(f.phase) * XMMatrixTranslation(f.x, f.y, f.z);
+			// 炎: 少し傾いてゆれる。明るいほど背が高い
+			auto drawFlame = [&](float lx, float ly, float lz, float h, float w)
+				{
+					if (!flame) return;
+					const XMMATRIX fm = XMMatrixScaling(w, h * (0.85f + 0.3f * b), w) * XMMatrixRotationRollPitchYaw(dz * 9.0f, 0.0f, -dx * 9.0f) * XMMatrixTranslation(lx, ly, lz) * base;
+					drawPart(flame, fm, XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f), XMFLOAT4(2.4f * b, 1.25f * b, 0.42f * b, 0));
+					drawPart(flame, XMMatrixScaling(0.45f, 0.55f, 0.45f) * fm, XMFLOAT4(0, 0, 0, 0), XMFLOAT4(2.6f, 2.3f * b, 1.4f * b, 0));   // 芯のそばの白い所
+				};
+			if (f.kind == 0)
+			{	// ろうそく3本(背の高さちがい)と受け皿
+				if (dish) drawPart(dish, base, XMFLOAT4(0.30f, 0.25f, 0.20f, 0.5f), noE);
+				if (wax) drawPart(wax, base, XMFLOAT4(0.82f, 0.78f, 0.66f, 0.3f), XMFLOAT4(0.22f * b, 0.12f * b, 0.04f * b, 0));   // 火に透けるろう
+				if (wick) drawPart(wick, base, XMFLOAT4(0.03f, 0.03f, 0.03f, 0.2f), noE);
+				drawFlame(0.0f, 0.168f, 0.0f, 0.055f, 0.035f);
+				drawFlame(0.055f, 0.118f, 0.035f, 0.045f, 0.03f);
+				drawFlame(-0.045f, 0.088f, 0.045f, 0.04f, 0.028f);
+			}
+			else
+			{	// ランタン: 黒い金具 + 中から光るほや(ガラス)
+				if (frame) drawPart(frame, base, XMFLOAT4(0.07f, 0.06f, 0.05f, 0.6f), noE);
+				drawFlame(0.0f, 0.125f, 0.0f, 0.065f, 0.04f);
+				if (glass) drawPart(glass, base, XMFLOAT4(0.02f, 0.015f, 0.01f, 0.9f), XMFLOAT4(0.55f * b, 0.30f * b, 0.10f * b, 0));
+			}
+		}
+	}
 	auto drawBlobShadow = [&](float fx, float fz, float radius, float dark)
 		{
 			Model* disc = GetObj<Model>("SP_shadowdisc");
@@ -377,9 +438,10 @@ void SceneVisual::DrawWorld()
 		}
 	}
 	// ---- プレイヤーの体(画面には描かない。非常灯の影の深度マップにだけ入れて、床や壁に自分の影を落とす) ----
-	if (m_pass == 2 && G.state == GameState::Playing && (SpiderModels::FileExists("Assets/Model/police/police.fbx") || SpiderModels::FileExists("Assets/Model/Akai/Akai.fbx")))
+	if (m_pass == 2 && G.state == GameState::Playing && (GetObj<Model>("Hero") || SpiderModels::FileExists("Assets/Model/police/police.fbx")))
 	{
-		Model* body = GetObj<Model>("Guard");
+		Model* body = GetObj<Model>("Hero");                 // 主人公のモデル(無ければ警官の姿)
+		if (!body) body = GetObj<Model>("Guard");
 		Shader* vsSkinB = GetObj<Shader>("VS_SkinLit");
 		if (body && vsSkinB)
 		{
@@ -535,7 +597,8 @@ void SceneVisual::DrawWorld()
 			for (int i = 0; i < (int)L.webs.size(); ++i)
 			{
 				const WebDef& w = L.webs[i];
-				if (w.torn) continue;
+				const float tornK = w.torn ? w.tornT / 0.55f : 0.0f;      // 切れたあと 0.55 秒で、ちぎれて消えていく
+				if (tornK >= 1.0f) continue;
 				const float yaw = (w.axis == 0) ? 0.0f : XM_PIDIV2;
 				if (w.decor)       // 遠い飾りの巣は描かない
 				{
@@ -548,8 +611,8 @@ void SceneVisual::DrawWorld()
 					if (!sphereVisible(XMFLOAT3(w.x, cy, w.z), r)) { ++m_culledCount; continue; }
 				}
 				const XMFLOAT4 wbase[2] = {
-					{ w.w, w.h, 1.37f * (float)i, w.decor ? (float)w.hubSide : (w.block ? (w.cut / (G.webCutTime > 0.01f ? G.webCutTime : 1.0f)) : 0.0f) },
-					{ m_time, 0.9f, (float)w.kind, 0.0f }
+					{ w.w, w.h, 1.37f * (float)i, w.decor ? (float)w.hubSide : (w.block ? (w.torn ? 0.8f + 0.2f * tornK : (std::min)(0.8f, w.cut / (G.webCutTime > 0.01f ? G.webCutTime : 1.0f))) : 0.0f) },
+					{ m_time, 0.9f * (1.0f - tornK * tornK), (float)w.kind, 0.0f }
 				};
 				auto layerWorld = [&](int layer)
 					{
@@ -557,7 +620,7 @@ void SceneVisual::DrawWorld()
 						XMMATRIX wm = XMMatrixScaling(w.w, w.h, kz);
 						if (w.pitch) wm = wm * XMMatrixTranslation(0.0f, -0.5f * w.h, kWebLayerOff[layer]) * XMMatrixRotationX(XM_PIDIV2);
 						else         wm = wm * XMMatrixTranslation(0.0f, 0.0f, kWebLayerOff[layer]) * XMMatrixRotationY(yaw);
-						return wm * XMMatrixTranslation(w.x, w.y, w.z);
+						return wm * XMMatrixTranslation(w.x, w.y - 0.35f * tornK * tornK, w.z);       // ちぎれた巣は少し垂れ下がる
 					};
 				// ジオメトリシェーダーがあれば、3枚の層を1回の描画で出す(行列だけ CPU で3つ作って渡す)
 				if (m_useGS && gsWeb && vsWebGS && psWebGS)
@@ -765,21 +828,37 @@ void SceneVisual::Draw()
 			XMStoreFloat4x4(&m_flashVP, XMMatrixTranspose(v * pr));
 			m_flashShadowOn = true;
 		}
-		// いちばん近い非常灯(下向きのスポット)。DrawWorld の lampPos[0] と同じ選び方
-		if (live && m_lampShadows && !L.lamps.empty())
+		// エンディング: 太陽の影(非常灯の枠を使う)
+		if (((G.state == GameState::GameClear && G.stateTimer < Ending::kClearAt) || (G.state == GameState::Cinematic && G.cine.type == 6)) && m_lampShadows)
 		{
-			int best = -1; float bd = 1e9f;
-			for (int i = 0; i < (int)L.lamps.size(); ++i)
-			{
-				const float dd = (L.lamps[i].x - G.p.x) * (L.lamps[i].x - G.p.x) + (L.lamps[i].z - G.p.z) * (L.lamps[i].z - G.p.z);
-				if (dd < bd) { bd = dd; best = i; }
-			}
-			const Lamp& lp = L.lamps[best];
-			const XMMATRIX v = XMMatrixLookToLH(XMVectorSet(lp.x, lp.y, lp.z, 1), XMVectorSet(0, -1, 0, 0), XMVectorSet(0, 0, 1, 0));
-			const XMMATRIX pr = XMMatrixPerspectiveFovLH(XMConvertToRadians(m_lampShadowFov), 1.0f, 0.2f, lp.range + 3.0f);
-			XMStoreFloat4x4(&m_lampView, v); XMStoreFloat4x4(&m_lampProj, pr);
-			XMStoreFloat4x4(&m_lampVP, XMMatrixTranspose(v * pr));
+			CalcSunShadow();
 			m_lampShadowOn = true;
+		}
+		// いちばん近い非常灯(下向きのスポット)。DrawWorld の lampPos[0] と同じ選び方
+		else if (live && m_lampShadows && !L.lamps.empty())
+		{
+			const LampPick pk = PickLamps(L, G, m_time);
+			if (pk.idx[0] >= 0)
+			{
+				const Lamp& lp = L.lamps[pk.idx[0]];
+				const XMFLOAT3& q = pk.pos[0];
+				XMMATRIX v, pr;
+				if (lp.kind == 1)
+				{	// 火: 炎の位置からプレイヤーのほうを見る(低い火なので、壁に大きな人影が伸びる)
+					XMVECTOR eye = XMVectorSet(q.x, q.y, q.z, 1), at = XMVectorSet(G.p.x, 0.9f, G.p.z, 1);
+					if (XMVectorGetX(XMVector3LengthSq(XMVectorSubtract(at, eye))) < 0.04f) at = XMVectorAdd(eye, XMVectorSet(0, 0, 1, 0));
+					v = XMMatrixLookAtLH(eye, at, XMVectorSet(0, 1, 0, 0));
+					pr = XMMatrixPerspectiveFovLH(XMConvertToRadians(m_fireShadowFov), 1.0f, 0.05f, lp.range + 2.0f);
+				}
+				else
+				{
+					v = XMMatrixLookToLH(XMVectorSet(q.x, q.y, q.z, 1), XMVectorSet(0, -1, 0, 0), XMVectorSet(0, 0, 1, 0));
+					pr = XMMatrixPerspectiveFovLH(XMConvertToRadians(m_lampShadowFov), 1.0f, 0.2f, lp.range + 3.0f);
+				}
+				XMStoreFloat4x4(&m_lampView, v); XMStoreFloat4x4(&m_lampProj, pr);
+				XMStoreFloat4x4(&m_lampVP, XMMatrixTranspose(v * pr));
+				m_lampShadowOn = true;
+			}
 		}
 		if (m_flashShadowOn || m_lampShadowOn)
 		{
@@ -854,6 +933,9 @@ void SceneVisual::DrawImGui()
 		ImGui::SeparatorText(JP("足元の明かり・リム・ランプ"));
 		ImGui::SliderFloat(JP("足元の明かり 半径"), &m_closeRadius, 1.0f, 10.0f);
 		ImGui::SliderFloat(JP("足元の明かり 強さ"), &m_closeInt, 0.0f, 1.0f);
+		ImGui::SliderFloat(JP("非常灯の届く距離(倍率)"), &m_lampRangeMul, 0.3f, 1.5f);
+		ImGui::SliderFloat(JP("ろうそく・ランタンの強さ"), &m_firePower, 0.0f, 4.0f);
+		ImGui::SliderFloat(JP("火の影の広さ[度]"), &m_fireShadowFov, 60.0f, 160.0f);
 		ImGui::SliderFloat(JP("リムライト"), &m_rimStr, 0.0f, 2.0f);
 		ImGui::SliderFloat(JP("ランプの強さ"), &m_lampPower, 0.0f, 4.0f);
 		ImGui::SliderFloat(JP("ランプの角度"), &m_lampAngle, 20.0f, 85.0f);
@@ -874,6 +956,11 @@ void SceneVisual::DrawImGui()
 		ImGui::SliderFloat(JP("人影の濃さ"), &m_shadowStr, 0.0f, 1.5f);
 		ImGui::SliderFloat(JP("人影の大きさ"), &m_shadowRadius, 0.15f, 1.0f);
 		ImGui::SliderFloat(JP("人影のぼかし"), &m_shadowSoft, 0.0f, 0.6f);
+		ImGui::SeparatorText(JP("エンディング(地上)"));
+		ImGui::SliderFloat(JP("太陽の強さ"), &m_endSun, 0.0f, 3.0f);
+		ImGui::SliderFloat(JP("空からの光"), &m_endSky, 0.0f, 3.0f);
+		ImGui::SliderFloat(JP("空の絵の明るさ"), &m_endSkyTex, 0.2f, 2.0f);
+		ImGui::SliderFloat(JP("太陽の影の広さ[m]"), &m_endShadowSize, 20.0f, 160.0f);
 		ImGui::SeparatorText(JP("水"));
 		ImGui::SliderFloat(JP("不透明度"), &m_waterAlpha, 0.3f, 1.0f);
 		ImGui::SliderFloat(JP("さざ波"), &m_waterRipple, 0.0f, 3.0f);

@@ -1,4 +1,4 @@
-#ifndef __SCENE_RUBBER_H__
+ï»¿#ifndef __SCENE_RUBBER_H__
 #define __SCENE_RUBBER_H__
 
 #include "SceneBase.hpp"
@@ -16,29 +16,29 @@ public:
 	void Draw();
 
 	struct SPRING {
-		bool	onLock;		// ŒÅ’èƒtƒ‰ƒO
+		bool	onLock;		// å›ºå®šãƒ•ãƒ©ã‚°
 
-		DirectX::XMFLOAT3	position;		// ˆÊ’u
-		DirectX::XMFLOAT3	velocity;		// ‘¬“x
-		DirectX::XMFLOAT3	acceleration;	// ‰Á‘¬“x
-		DirectX::XMFLOAT3	resultant;		// ‡—Í
-		DirectX::XMFLOAT3	tension_up;		// ’£—Í ã•ûŒü
-		DirectX::XMFLOAT3	tension_down;	// ’£—Í ‰º•ûŒü
+		DirectX::XMFLOAT3	position;		// ä½ç½®
+		DirectX::XMFLOAT3	velocity;		// é€Ÿåº¦
+		DirectX::XMFLOAT3	acceleration;	// åŠ é€Ÿåº¦
+		DirectX::XMFLOAT3	resultant;		// åˆåŠ›
+		DirectX::XMFLOAT3	tension_up;		// å¼µåŠ› ä¸Šæ–¹å‘
+		DirectX::XMFLOAT3	tension_down;	// å¼µåŠ› ä¸‹æ–¹å‘
 	};
 
 private:
-	const static int SPRING_MAX = 10;			// ƒoƒl(‹…‚Ì”)
+	const static int SPRING_MAX = 10;			// ãƒãƒ(çƒã®æ•°)
 	float m_time = 0.0f;
 	float m_speed = 1.0f;
-	int selectIndex = 0;						// ‘€ì‚Å‚«‚é‹…‚Ì”Ô†
+	int selectIndex = 0;						// æ“ä½œã§ãã‚‹çƒã®ç•ªå·
 
-	const float DEFAULT_LENGTH = 1.0f;			// ‚Î‚Ë‚Ì©‘R’·
-	const float SPRING_COEFFICIENT = 30.0f;		// ‚Î‚ËŒW”
-	const float ATT_COEFFICIENT = 1.0f;			// Œ¸ŠŒW”(Attenuation)
-	const float BALL_MASS = 2.0f;				// ¿—Ê
+	const float DEFAULT_LENGTH = 1.0f;			// ã°ã­ã®è‡ªç„¶é•·
+	const float SPRING_COEFFICIENT = 30.0f;		// ã°ã­ä¿‚æ•°
+	const float ATT_COEFFICIENT = 1.0f;			// æ¸›è¡°ä¿‚æ•°(Attenuation)
+	const float BALL_MASS = 2.0f;				// è³ªé‡
 
-	DirectX::XMFLOAT3	gravity = DirectX::XMFLOAT3(0.0f, BALL_MASS * -0.98f, 0.0f);	// d—Í
-	SPRING springList[SPRING_MAX];	// ƒp[ƒeƒBƒNƒ‹ŠÇ—”z—ñ
+	DirectX::XMFLOAT3	gravity = DirectX::XMFLOAT3(0.0f, BALL_MASS * -0.98f, 0.0f);	// é‡åŠ›
+	SPRING springList[SPRING_MAX];	// ãƒ‘ãƒ¼ãƒ†ã‚£ã‚¯ãƒ«ç®¡ç†é…åˆ—
 };
 
 #endif // __SCENE_RUBBER_H__

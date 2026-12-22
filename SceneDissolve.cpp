@@ -1,4 +1,4 @@
-#include "SceneDissolve.h"
+ï»¿#include "SceneDissolve.h"
 #include "Model.h"
 #include "CameraBase.h"
 #include "LightBase.h"
@@ -9,7 +9,7 @@ void SceneDissolve::Init()
 {
 	m_time = 0.0f;
 
-	// ƒVƒF[ƒ_[‚Ì“Ç‚İ‚İˆ—
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®èª­ã¿è¾¼ã¿å‡¦ç†
 	Shader* shader[] = {
 		CreateObj<VertexShader>("VS_Object"),
 		CreateObj<PixelShader>("PS_Dissolve"),
@@ -27,7 +27,7 @@ void SceneDissolve::Init()
 		}
 	}
 
-	// ƒeƒNƒXƒ`ƒƒ‚Ì“Ç‚İ‚İ
+	// ãƒ†ã‚¯ã‚¹ãƒãƒ£ã®èª­ã¿è¾¼ã¿
 	Texture* pTex = CreateObj<Texture>("DissolveTex");
 	pTex->Create("Assets/Texture/dissolve.png");
 }
@@ -40,17 +40,17 @@ void SceneDissolve::Update(float tick)
 }
 void SceneDissolve::Draw()
 {
-	// –‘Oî•ñ‚Ìæ“¾
+	// äº‹å‰æƒ…å ±ã®å–å¾—
 	Model* pModel = GetObj<Model>("Model");
 	CameraBase* pCamera = GetObj<CameraBase>("Camera");
 	LightBase* pLight = GetObj<LightBase>("Light");
 
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·s—ñ‚Ìî•ñ
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™è¡Œåˆ—ã®æƒ…å ±
 	DirectX::XMFLOAT4X4 mat[3];
 	DirectX::XMStoreFloat4x4(&mat[0], DirectX::XMMatrixIdentity());
 	mat[1] = pCamera->GetView();
 	mat[2] = pCamera->GetProj();
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·ƒ‰ƒCƒg‚Ìî•ñ
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™ãƒ©ã‚¤ãƒˆã®æƒ…å ±
 	DirectX::XMFLOAT3 lightDir =
 		pLight->GetDirection();
 	DirectX::XMFLOAT4 light[] = {
@@ -58,32 +58,32 @@ void SceneDissolve::Draw()
 		pLight->GetAmbient(),
 		{lightDir.x, lightDir.y, lightDir.z, 0.0f}
 	};
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·ƒJƒƒ‰‚Ìî•ñ
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™ã‚«ãƒ¡ãƒ©ã®æƒ…å ±
 	DirectX::XMFLOAT3 camPos = pCamera->GetPos();
 	DirectX::XMFLOAT4 camera[] = {
 		{camPos.x, camPos.y, camPos.z, 0.0f}
 	};
-	// ƒfƒBƒ]ƒ‹ƒu‚Ìî•ñ
+	// ãƒ‡ã‚£ã‚¾ãƒ«ãƒ–ã®æƒ…å ±
 	DirectX::XMFLOAT4 dissolve[] = {
-		// •\¦”ñ•\¦‚Ìè‡’l, •Ï‰»”ÍˆÍ, –¢g—px2
+		// è¡¨ç¤ºéè¡¨ç¤ºã®é–¾å€¤, å¤‰åŒ–ç¯„å›², æœªä½¿ç”¨x2
 		{fmodf(m_time, 5.0f) / 5.0f, 0.1f, 0.0f, 0.0f}
 	};
 
-	// ƒVƒF[ƒ_[‚Ìæ“¾
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®å–å¾—
 	Shader* shader[] = {
 		GetObj<Shader>("VS_Object"),
 		GetObj<Shader>("PS_Dissolve"),
 	};
 
-	// ƒeƒNƒXƒ`ƒƒ‚Ìİ’è
+	// ãƒ†ã‚¯ã‚¹ãƒãƒ£ã®è¨­å®š
 	Texture* pTex = GetObj<Texture>("DissolveTex");
 	shader[1]->SetTexture(1, pTex);
 
-	// À•W‚ÌXV
+	// åº§æ¨™ã®æ›´æ–°
 	DirectX::XMStoreFloat4x4(&mat[0],DirectX::XMMatrixTranspose(DirectX::XMMatrixTranslation(0.0f, 0.0f, 0.0f)));
 
 	mat[0] = mat[0] * pModel->GetScaleBaseMatrix();
-	// ’è”ƒoƒbƒtƒ@‚ÌXV
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã®æ›´æ–°
 	shader[0]->WriteBuffer(0, mat);
 	shader[0]->WriteBuffer(1, light);
 	shader[1]->WriteBuffer(0, light);

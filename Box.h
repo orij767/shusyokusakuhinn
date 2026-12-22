@@ -1,18 +1,18 @@
-#ifndef __BOX_H__
+ï»¿#ifndef __BOX_H__
 #define __BOX_H__
 
 #include "DirectXTex/SimpleMath.h"
 #include <vector>
 
 #pragma once
-// ” ƒNƒ‰ƒX
+// ç®±ã‚¯ãƒ©ã‚¹
 class Box
 {
 public:
 
-	Box();													// •’Ê‚É‰Šú‰»
-	Box(DirectX::XMFLOAT3 pos);								// À•Ww’è‰Šú‰»
-	// À•W+F+ƒTƒCƒYw’è‰Šú‰»
+	Box();													// æ™®é€šã«åˆæœŸåŒ–
+	Box(DirectX::XMFLOAT3 pos);								// åº§æ¨™æŒ‡å®šåˆæœŸåŒ–
+	// åº§æ¨™+è‰²+ã‚µã‚¤ã‚ºæŒ‡å®šåˆæœŸåŒ–
 	Box(DirectX::XMFLOAT3 pos, DirectX::XMFLOAT4 color, DirectX::XMFLOAT3 scale);
 	void SetColor(DirectX::XMFLOAT4 color);
 	void InitPositon(DirectX::XMFLOAT3 pos);
@@ -21,10 +21,10 @@ public:
 	void Drow();
 	void UpdateMinMaxPos();
 
-	bool HitSphere(Box b);			// ‹…*‹…‚Ì”»’è
+	bool HitSphere(Box b);			// çƒ*çƒã®åˆ¤å®š
 	bool HitAABB(Box b);			// AABB
 	bool HitOBB(Box b);				// OBB
-	float GetRadius();				// ‹…‚Ì”¼Œa‚ğæ“¾
+	float GetRadius();				// çƒã®åŠå¾„ã‚’å–å¾—
 	DirectX::XMFLOAT3 GetPosition();
 	DirectX::XMFLOAT3 GetXaxis();
 	DirectX::XMFLOAT3 GetYaxis();
@@ -36,10 +36,10 @@ public:
 public:
 	bool isInput = false;
 	DirectX::XMFLOAT3 m_pos;
-	DirectX::XMFLOAT3 m_angle;		// ” ‚ÌŠp“x
+	DirectX::XMFLOAT3 m_angle;		// ç®±ã®è§’åº¦
 	bool isHit = false;
 
-	// AABB—p‚ÌÀ•W
+	// AABBç”¨ã®åº§æ¨™
 	float max_x;
 	float min_x;
 	float max_y;
@@ -49,12 +49,12 @@ public:
 
 	
 private:
-	DirectX::XMFLOAT4X4 m_mat;		// ƒ[ƒ‹ƒhs—ñ
-	DirectX::XMFLOAT4X4 m_mat_r;	// ‰ñ“]s—ñ
-	DirectX::XMFLOAT4X4 m_mat_s;	// Šgks—ñ
-	DirectX::XMFLOAT4 m_color;		// ” ‚ÌF
-	DirectX::XMFLOAT3 m_scale;		// ” ‚ÌƒTƒCƒY
-	float m_baseRadius = 0.5f;		// ”¼Œa
+	DirectX::XMFLOAT4X4 m_mat;		// ãƒ¯ãƒ¼ãƒ«ãƒ‰è¡Œåˆ—
+	DirectX::XMFLOAT4X4 m_mat_r;	// å›è»¢è¡Œåˆ—
+	DirectX::XMFLOAT4X4 m_mat_s;	// æ‹¡ç¸®è¡Œåˆ—
+	DirectX::XMFLOAT4 m_color;		// ç®±ã®è‰²
+	DirectX::XMFLOAT3 m_scale;		// ç®±ã®ã‚µã‚¤ã‚º
+	float m_baseRadius = 0.5f;		// åŠå¾„
 };
 
 #endif // __BOX_H__

@@ -1,4 +1,4 @@
-
+ï»¿
 #include <DirectXMath.h>
 
 #include "Box.h"
@@ -54,19 +54,19 @@ void Box::Update(float tick){}
 
 void Box::Drow()
 {
-	// ‹…‚ÌÀ•Ws—ñì¬
+	// çƒã®åº§æ¨™è¡Œåˆ—ä½œæˆ
 	DirectX::XMStoreFloat4x4(&m_mat_r, 
 		DirectX::XMMatrixRotationX(m_angle.x) *
 		DirectX::XMMatrixRotationY(m_angle.y) *
 		DirectX::XMMatrixRotationZ(m_angle.z));
 	DirectX::XMStoreFloat4x4(&m_mat_s, DirectX::XMMatrixScaling(m_scale.x, m_scale.y, m_scale.z));
 	DirectX::XMStoreFloat4x4(&m_mat, DirectX::XMMatrixTranspose(
-		m_mat_s * m_mat_r * DirectX::XMMatrixTranslation(m_pos.x, m_pos.y, m_pos.z)	// ‹…‚ÌÀ•W
+		m_mat_s * m_mat_r * DirectX::XMMatrixTranslation(m_pos.x, m_pos.y, m_pos.z)	// çƒã®åº§æ¨™
 	));
 	UpdateMinMaxPos();
-	Geometory::SetWorld(m_mat);		// s—ñƒZƒbƒg
-	Geometory::SetColor(m_color);	// ‹…‚ÌFİ’è RGBA
-	Geometory::DrawBox();			// ” •`‰æ
+	Geometory::SetWorld(m_mat);		// è¡Œåˆ—ã‚»ãƒƒãƒˆ
+	Geometory::SetColor(m_color);	// çƒã®è‰²è¨­å®š RGBA
+	Geometory::DrawBox();			// ç®±æç”»
 }
 
 void Box::UpdateMinMaxPos() {
@@ -101,19 +101,19 @@ bool Box::HitSphere(Box b)
 
 bool Box::HitAABB(Box b)
 {
-	// ‰Û‘è”ÍˆÍ-------------------------------------------------------------
+	// èª²é¡Œç¯„å›²-------------------------------------------------------------
 	if (max_x < b.min_x || b.max_x < min_x) return false;
 	if (max_y < b.min_y || b.max_y < min_y) return false;
 	if (max_z < b.min_z || b.max_z < min_z) return false;
 	return true;
-	// ‰Û‘è”ÍˆÍ-------------------------------------------------------------
+	// èª²é¡Œç¯„å›²-------------------------------------------------------------
 }
 
 bool Box::HitOBB(Box b)
 {
-	// ‰Û‘è”ÍˆÍ-------------------------------------------------------------
+	// èª²é¡Œç¯„å›²-------------------------------------------------------------
 	
-// Še•ûŒüƒxƒNƒgƒ‹‚ÌŠm•Û
+// å„æ–¹å‘ãƒ™ã‚¯ãƒˆãƒ«ã®ç¢ºä¿
 	DirectX::XMFLOAT3 NAe1 = GetXaxis(), Ae1 = NAe1 * GetScaleX() * 0.5f;
 	DirectX::XMFLOAT3 NAe2 = GetYaxis(), Ae2 = NAe2 * GetScaleY() * 0.5f;
 	DirectX::XMFLOAT3 NAe3 = GetZaxis(), Ae3 = NAe3 * GetScaleZ() * 0.5f;
@@ -122,49 +122,49 @@ bool Box::HitOBB(Box b)
 	DirectX::XMFLOAT3 NBe3 = b.GetZaxis(), Be3 = NBe3 * b.GetScaleZ() * 0.5f;
 	DirectX::XMFLOAT3 Interval = GetPosition() - b.GetPosition();
 
-	// •ª—£² : Ae1
+	// åˆ†é›¢è»¸ : Ae1
 	FLOAT rA = DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&Ae1)));
 	FLOAT rB = LenSegOnSeparateAxis(&NAe1, &Be1, &Be2, &Be3);
 	FLOAT L = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(&Interval), DirectX::XMLoadFloat3(&NAe1))));
 	if (L > rA + rB)
-		return false; // Õ“Ë‚µ‚Ä‚¢‚È‚¢
+		return false; // è¡çªã—ã¦ã„ãªã„
 
-	// •ª—£² : Ae2
+	// åˆ†é›¢è»¸ : Ae2
 	rA = DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&Ae2)));
 	rB = LenSegOnSeparateAxis(&NAe2, &Be1, &Be2, &Be3);
 	L = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(&Interval), DirectX::XMLoadFloat3(&NAe2))));
 	if (L > rA + rB)
-		return false; // Õ“Ë‚µ‚Ä‚¢‚È‚¢
+		return false; // è¡çªã—ã¦ã„ãªã„
 
-	// •ª—£² : Ae3
+	// åˆ†é›¢è»¸ : Ae3
 	rA = DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&Ae3)));
 	rB = LenSegOnSeparateAxis(&NAe3, &Be1, &Be2, &Be3);
 	L = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(&Interval), DirectX::XMLoadFloat3(&NAe3))));
 	if (L > rA + rB)
-		return false; // Õ“Ë‚µ‚Ä‚¢‚È‚¢
+		return false; // è¡çªã—ã¦ã„ãªã„
 
-	// •ª—£² : Be1
+	// åˆ†é›¢è»¸ : Be1
 	rA = DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&Be1)));
 	rB = LenSegOnSeparateAxis(&NBe1, &Ae1, &Ae2, &Ae3);
 	L = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(&Interval), DirectX::XMLoadFloat3(&NBe1))));
 	if (L > rA + rB)
-		return false; // Õ“Ë‚µ‚Ä‚¢‚È‚¢
+		return false; // è¡çªã—ã¦ã„ãªã„
 
-	// •ª—£² : Be2
+	// åˆ†é›¢è»¸ : Be2
 	rA = DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&Be2)));
 	rB = LenSegOnSeparateAxis(&NBe2, &Ae1, &Ae2, &Ae3);
 	L = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(&Interval), DirectX::XMLoadFloat3(&NBe2))));
 	if (L > rA + rB)
-		return false; // Õ“Ë‚µ‚Ä‚¢‚È‚¢
+		return false; // è¡çªã—ã¦ã„ãªã„
 
-	// •ª—£² : Be3
+	// åˆ†é›¢è»¸ : Be3
 	rA = DirectX::XMVectorGetX(DirectX::XMVector3Length(DirectX::XMLoadFloat3(&Be3)));
 	rB = LenSegOnSeparateAxis(&NBe3, &Ae1, &Ae2, &Ae3);
 	L = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(&Interval), DirectX::XMLoadFloat3(&NBe3))));
 	if (L > rA + rB)
-		return false; // Õ“Ë‚µ‚Ä‚¢‚È‚¢
+		return false; // è¡çªã—ã¦ã„ãªã„
 
-	// •ª—£² : C11
+	// åˆ†é›¢è»¸ : C11
 	DirectX::XMVECTOR Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe1), DirectX::XMLoadFloat3(&NBe1));
 	DirectX::XMFLOAT3 cro;
 	XMStoreFloat3(&cro, Cross);
@@ -174,7 +174,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C12
+	// åˆ†é›¢è»¸ : C12
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe1), DirectX::XMLoadFloat3(&NBe2));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae2, &Ae3);
@@ -183,7 +183,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C13
+	// åˆ†é›¢è»¸ : C13
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe1), DirectX::XMLoadFloat3(&NBe3));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae2, &Ae3);
@@ -192,7 +192,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C21
+	// åˆ†é›¢è»¸ : C21
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe2), DirectX::XMLoadFloat3(&NBe1));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae1, &Ae3);
@@ -201,7 +201,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C22
+	// åˆ†é›¢è»¸ : C22
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe2), DirectX::XMLoadFloat3(&NBe2));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae1, &Ae3);
@@ -210,7 +210,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C23
+	// åˆ†é›¢è»¸ : C23
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe2), DirectX::XMLoadFloat3(&NBe3));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae1, &Ae3);
@@ -219,7 +219,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C31
+	// åˆ†é›¢è»¸ : C31
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe3), DirectX::XMLoadFloat3(&NBe1));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae1, &Ae2);
@@ -228,7 +228,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C32
+	// åˆ†é›¢è»¸ : C32
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe3), DirectX::XMLoadFloat3(&NBe2));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae1, &Ae2);
@@ -237,7 +237,7 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£² : C33
+	// åˆ†é›¢è»¸ : C33
 	Cross = DirectX::XMVector3Cross(DirectX::XMLoadFloat3(&NAe3), DirectX::XMLoadFloat3(&NBe3));
 	XMStoreFloat3(&cro, Cross);
 	rA = LenSegOnSeparateAxis(&cro, &Ae1, &Ae2);
@@ -246,9 +246,9 @@ bool Box::HitOBB(Box b)
 	if (L > rA + rB)
 		return false;
 
-	// •ª—£•½–Ê‚ª‘¶İ‚µ‚È‚¢‚Ì‚ÅuÕ“Ë‚µ‚Ä‚¢‚év
+	// åˆ†é›¢å¹³é¢ãŒå­˜åœ¨ã—ãªã„ã®ã§ã€Œè¡çªã—ã¦ã„ã‚‹ã€
 	return true;
-	// ‰Û‘è”ÍˆÍ-------------------------------------------------------------
+	// èª²é¡Œç¯„å›²-------------------------------------------------------------
 }
 
 float Box::GetRadius()
@@ -302,11 +302,11 @@ float Box::GetScaleZ()
 	return DirectX::XMVectorGetX(DirectX::XMVector3Length(vec));
 }
 
-// •ª—£²‚É“Š‰e‚³‚ê‚½²¬•ª‚©‚ç“Š‰eü•ª’·‚ğZo
+// åˆ†é›¢è»¸ã«æŠ•å½±ã•ã‚ŒãŸè»¸æˆåˆ†ã‹ã‚‰æŠ•å½±ç·šåˆ†é•·ã‚’ç®—å‡º
 FLOAT Box::LenSegOnSeparateAxis(DirectX::XMFLOAT3* Sep, DirectX::XMFLOAT3* e1, DirectX::XMFLOAT3* e2, DirectX::XMFLOAT3* e3)
 {
-	// 3‚Â‚Ì“àÏ‚Ìâ‘Î’l‚Ì˜a‚Å“Š‰eü•ª’·‚ğŒvZ
-	// •ª—£²Sep‚Í•W€‰»‚³‚ê‚Ä‚¢‚é‚±‚Æ
+	// 3ã¤ã®å†…ç©ã®çµ¶å¯¾å€¤ã®å’Œã§æŠ•å½±ç·šåˆ†é•·ã‚’è¨ˆç®—
+	// åˆ†é›¢è»¸Sepã¯æ¨™æº–åŒ–ã•ã‚Œã¦ã„ã‚‹ã“ã¨
 	FLOAT r1 = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(Sep), DirectX::XMLoadFloat3(e1))));
 	FLOAT r2 = fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(Sep), DirectX::XMLoadFloat3(e2))));
 	FLOAT r3 = e3 ? (fabs(DirectX::XMVectorGetX(DirectX::XMVector3Dot(DirectX::XMLoadFloat3(Sep), DirectX::XMLoadFloat3(e3))))) : 0;

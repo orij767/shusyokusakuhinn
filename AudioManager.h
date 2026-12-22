@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 // AudioManager.h : XAudio2 で BGM / SE を鳴らす(WAV: PCM 16bit/8bit/float, ファイルは Assets/Audio/<名前>.wav)
 // - ファイルが無い名前は黙って無視(初回のみ OutputDebugString)。制作中でも落ちません。
 // - BGM は 1本ずつクロスフェード、同名なら何もしない。SE は同時に複数鳴らせます。
@@ -26,6 +26,8 @@ namespace AudioSystem
 		struct Voice { IXAudio2SourceVoice* v = nullptr; float vol = 0, target = 0; bool stopAfter = false; std::string name; };
 		Voice bgm[2]; int cur = -1;
 		std::vector<IXAudio2SourceVoice*> ses;
+		struct Loop { IXAudio2SourceVoice* v = nullptr; float vol = 0, target = 0, rate = 1; std::string clip; };
+		std::map<std::string, Loop> loops;                  // 鳴らし続ける音(クモの足音など)。音量を毎フレーム指定する
 		float bgmVol = 0.7f, seVol = 1.0f, fadeSec = 1.2f;
 		std::string dir = "Assets/Audio/";
 		bool com = false;
@@ -116,6 +118,24 @@ namespace AudioSystem
 		if (auto* v = Start(*c, false, s.seVol)) s.ses.push_back(v);
 	}
 
+	// 鳴らし続ける音: channel ごとに1つ。vol = 0 にすると静かに消える。rate = 再生速度(1 = そのまま)
+	inline void SetLoop(const char* channel, const char* clip, float vol, float rate)
+	{
+		Impl& s = I();
+		if (!s.xa) return;
+		Impl::Loop& L = s.loops[channel];
+		if (L.v && L.clip != clip)                  // 別の音に変わった(ステージが変わった等): 前の音は止める
+		{
+			L.v->DestroyVoice(); L.v = nullptr; L.vol = 0.0f;
+		}
+		L.target = vol; L.rate = rate;
+		if (!L.v && vol > 0.001f)
+		{
+			auto c = Load(clip);
+			if (!c->ok) return;
+			L.v = Start(*c, true, 0.0f); L.vol = 0.0f; L.clip = clip;
+		}
+	}
 	inline bool Init()
 	{
 		Impl& s = I();
@@ -126,6 +146,7 @@ namespace AudioSystem
 		Audio().playBgm = [](const char* n) { PlayBgm(n); };
 		Audio().stopBgm = []() { StopBgm(); };
 		Audio().playSe  = [](const char* n) { PlaySe(n); };
+		Audio().setLoop = [](const char* ch, const char* clip, float vol, float rate) { SetLoop(ch, clip, vol, rate); };
 		return true;
 	}
 	// 毎フレーム呼ぶ(BGM フェード)
@@ -142,6 +163,17 @@ namespace AudioSystem
 			b.v->SetVolume(b.vol * s.bgmVol);
 			if (b.stopAfter && b.vol <= 0.0f) { b.v->DestroyVoice(); b = Impl::Voice{}; }
 		}
+		for (auto& kv : s.loops)                    // 鳴らし続ける音: 0.25 秒で音量を追いかける
+		{
+			Impl::Loop& L = kv.second;
+			if (!L.v) continue;
+			const float step = dt / 0.25f;
+			if (L.vol < L.target) L.vol = (std::min)(L.target, L.vol + step);
+			else if (L.vol > L.target) L.vol = (std::max)(L.target, L.vol - step);
+			L.v->SetVolume(L.vol * s.seVol);
+			L.v->SetFrequencyRatio(L.rate);
+			if (L.vol <= 0.0f && L.target <= 0.0f) { L.v->DestroyVoice(); L.v = nullptr; }
+		}
 	}
 	inline void Shutdown()
 	{
@@ -149,6 +181,8 @@ namespace AudioSystem
 		if (!s.xa) return;
 		for (auto& b : s.bgm) if (b.v) b.v->DestroyVoice();
 		for (auto* v : s.ses) v->DestroyVoice();
+		for (auto& kv : s.loops) if (kv.second.v) kv.second.v->DestroyVoice();
+		s.loops.clear();
 		s.ses.clear();
 		if (s.master) s.master->DestroyVoice();
 		s.xa->Release(); s.xa = nullptr;

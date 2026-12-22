@@ -1,4 +1,4 @@
-//#include <DirectXMath.h>
+ï»¿//#include <DirectXMath.h>
 #include "math.h"
 #include "SceneBurstVectoe.h"
 #include "Geometory.h"
@@ -37,13 +37,13 @@ void SceneBurstVectoe::Update(float tick)
 {
 	m_time += tick;
 
-	// ƒ{[ƒ‹XV
+	// ãƒœãƒ¼ãƒ«æ›´æ–°
 	for (auto& b : m_Balls)
 	{
 		b.Update(tick);
 	}
 
-	// Õ“Ë”»’è‚ÆÕ“Ëˆ—
+	// è¡çªåˆ¤å®šã¨è¡çªå‡¦ç†
 	for (int i = 0; i < (int)m_Balls.size(); ++i)
 	{
 		for (int j = i + 1; j < (int)m_Balls.size(); ++j)

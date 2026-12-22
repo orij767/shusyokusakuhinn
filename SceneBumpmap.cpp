@@ -1,23 +1,23 @@
-#include "SceneBumpmap.h"
+ï»¿#include "SceneBumpmap.h"
 #include "Model.h"
 #include "CameraBase.h"
 #include "LightBase.h"
 #include "Input.h"
 #include "Geometory.h"
 
-// ƒoƒ“ƒvƒ}ƒbƒv—p‚Ì’¸“_ƒf[ƒ^
+// ãƒãƒ³ãƒ—ãƒãƒƒãƒ—ç”¨ã®é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿
 struct TangentVtx
 {
 	DirectX::XMFLOAT3 pos;
 	DirectX::XMFLOAT3 normal;
 	DirectX::XMFLOAT2 uv;
-	// V‚µ‚­ƒ‚ƒfƒ‹‚É’Ç‰Á‚·‚é’¸“_ƒf[ƒ^
-	DirectX::XMFLOAT3 tangent; // ƒ[ƒ‹ƒh‹óŠÔã‚ÅƒeƒNƒXƒ`ƒƒ‚ğ“\‚è•t‚¯‚é‰¡•ûŒü
+	// æ–°ã—ããƒ¢ãƒ‡ãƒ«ã«è¿½åŠ ã™ã‚‹é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿
+	DirectX::XMFLOAT3 tangent; // ãƒ¯ãƒ¼ãƒ«ãƒ‰ç©ºé–“ä¸Šã§ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’è²¼ã‚Šä»˜ã‘ã‚‹æ¨ªæ–¹å‘
 };
 
 void SceneBumpmap::Init()
 {
-	// ƒVƒF[ƒ_[‚Ì“Ç‚İ‚İˆ—
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®èª­ã¿è¾¼ã¿å‡¦ç†
 	Shader* shader[] = {
 		CreateObj<VertexShader>("VS_Object"),
 		CreateObj<PixelShader>("PS_TexColor"),
@@ -45,10 +45,10 @@ void SceneBumpmap::Init()
 	}
 
 
-	// ƒ^ƒ“ƒWƒFƒ“ƒgƒxƒNƒgƒ‹‚ğƒ‚ƒfƒ‹‚É•t—^‚·‚é‚½‚ß‚ÌŒvZ
+	// ã‚¿ãƒ³ã‚¸ã‚§ãƒ³ãƒˆãƒ™ã‚¯ãƒˆãƒ«ã‚’ãƒ¢ãƒ‡ãƒ«ã«ä»˜ä¸ã™ã‚‹ãŸã‚ã®è¨ˆç®—
 	auto calcTangent = [](Model::RemakeInfo& data)
 	{
-		// ˆê“xŠù‘¶‚Ìƒf[ƒ^‚ğV‚µ‚¢ƒf[ƒ^‚ÖƒRƒs[‚·‚é
+		// ä¸€åº¦æ—¢å­˜ã®ãƒ‡ãƒ¼ã‚¿ã‚’æ–°ã—ã„ãƒ‡ãƒ¼ã‚¿ã¸ã‚³ãƒ”ãƒ¼ã™ã‚‹
 		TangentVtx* destVtx = reinterpret_cast<TangentVtx*>(data.dest);
 		const Model::Vertex* sourceVtx =
 			reinterpret_cast<const Model::Vertex*>(data.source);
@@ -60,14 +60,14 @@ void SceneBumpmap::Init()
 			destVtx[i].tangent = DirectX::XMFLOAT3(1.0f, 0.0f, 0.0f);
 		}
 
-		// ÚƒxƒNƒgƒ‹‚ÌŒvZ
+		// æ¥ãƒ™ã‚¯ãƒˆãƒ«ã®è¨ˆç®—
 		using TanVecAry = std::vector<DirectX::XMFLOAT3>;
 		std::vector<TanVecAry> tangentVtx;
 		tangentVtx.resize(data.vtxNum);
 		const UINT* idx = reinterpret_cast<const UINT*>(data.idx);
-		for (UINT i = 0; i < data.idxNum; i += 3) // 1–Ê(O’¸“_,OŠpŒ`)‚¸‚Âˆ—
+		for (UINT i = 0; i < data.idxNum; i += 3) // 1é¢(ä¸‰é ‚ç‚¹,ä¸‰è§’å½¢)ãšã¤å‡¦ç†
 		{
-			// OŠpŒ`‚ğ\¬‚·‚é’¸“_î•ñ‚Ìæ“¾
+			// ä¸‰è§’å½¢ã‚’æ§‹æˆã™ã‚‹é ‚ç‚¹æƒ…å ±ã®å–å¾—
 			UINT idx0 = idx[i + 0];
 			UINT idx1 = idx[i + 1];
 			UINT idx2 = idx[i + 2];
@@ -77,31 +77,31 @@ void SceneBumpmap::Init()
 			DirectX::XMFLOAT2 uv[3] = {
 				destVtx[idx0].uv, destVtx[idx1].uv, destVtx[idx2].uv
 			};
-			// OŠpŒ`‚ğ\¬‚·‚é‚Q•Ó‚ÌÀ•W‚ÆUV‚Ì•Ï‰»‚ğ•\‚·ƒxƒNƒgƒ‹‚ğŒvZ
+			// ä¸‰è§’å½¢ã‚’æ§‹æˆã™ã‚‹ï¼’è¾ºã®åº§æ¨™ã¨UVã®å¤‰åŒ–ã‚’è¡¨ã™ãƒ™ã‚¯ãƒˆãƒ«ã‚’è¨ˆç®—
 			DirectX::XMFLOAT3 V1(p[1].x - p[0].x, p[1].y - p[0].y, p[1].z - p[0].z);
 			DirectX::XMFLOAT3 V2(p[2].x - p[0].x, p[2].y - p[0].y, p[2].z - p[0].z);
 			DirectX::XMFLOAT2 ST1(uv[1].x - uv[0].x, uv[1].y - uv[0].y);
 			DirectX::XMFLOAT2 ST2(uv[2].x - uv[0].x, uv[2].y - uv[0].y);
 
-			// •Ó‚Ìî•ñ‚©‚çÚƒxƒNƒgƒ‹‚ğŒvZ
+			// è¾ºã®æƒ…å ±ã‹ã‚‰æ¥ãƒ™ã‚¯ãƒˆãƒ«ã‚’è¨ˆç®—
 			float factor = ST1.x * ST2.y - ST2.x * ST1.y;
 			DirectX::XMFLOAT3 T(
 				(ST2.y * V1.x - ST1.y * V2.x) / factor,
 				(ST2.y * V1.y - ST1.y * V2.y) / factor,
 				(ST2.y * V1.z - ST1.y * V2.z) / factor
 			);
-			// ÚƒxƒNƒgƒ‹‚Ì³‹K‰»
+			// æ¥ãƒ™ã‚¯ãƒˆãƒ«ã®æ­£è¦åŒ–
 			float length = sqrtf(T.x * T.x + T.y * T.y + T.z * T.z);
 			T.x /= length;
 			T.y /= length;
 			T.z /= length;
-			// ’¸“_‚ÉÚƒxƒNƒgƒ‹‚Ìî•ñ‚ğ’Ç‰Á
+			// é ‚ç‚¹ã«æ¥ãƒ™ã‚¯ãƒˆãƒ«ã®æƒ…å ±ã‚’è¿½åŠ 
 			tangentVtx[idx0].push_back(T);
 			tangentVtx[idx1].push_back(T);
 			tangentVtx[idx2].push_back(T);
 		}
 
-		// ’¸“_‚ÉŠ„‚è“–‚Ä‚ç‚ê‚½ÚƒxƒNƒgƒ‹‚Ì•½‹Ï‚ğ‹‚ß‚é
+		// é ‚ç‚¹ã«å‰²ã‚Šå½“ã¦ã‚‰ã‚ŒãŸæ¥ãƒ™ã‚¯ãƒˆãƒ«ã®å¹³å‡ã‚’æ±‚ã‚ã‚‹
 		for (int i = 0; i < data.vtxNum; ++i)
 		{
 			DirectX::XMFLOAT3 total(0.0f, 0.0f, 0.0f);
@@ -120,7 +120,7 @@ void SceneBumpmap::Init()
 		}
 	};
 
-	// Šù‘¶‚Ìƒ‚ƒfƒ‹ƒf[ƒ^‚©‚çÚƒxƒNƒgƒ‹‚Ìƒ‚ƒfƒ‹ƒf[ƒ^¶¬
+	// æ—¢å­˜ã®ãƒ¢ãƒ‡ãƒ«ãƒ‡ãƒ¼ã‚¿ã‹ã‚‰æ¥ãƒ™ã‚¯ãƒˆãƒ«è¾¼ã®ãƒ¢ãƒ‡ãƒ«ãƒ‡ãƒ¼ã‚¿ç”Ÿæˆ
 	Model* pTangentP = CreateObj<Model>("TangentPlane");
 	Model* pTangent = CreateObj<Model>("TangentModel");
 	Model* pPlane = GetObj<Model>("ModelPlane");
@@ -130,10 +130,10 @@ void SceneBumpmap::Init()
 	pTangent->RemakeVertex(sizeof(TangentVtx), calcTangent);
 	pTangentP->RemakeVertex(sizeof(TangentVtx), calcTangent);
 
-	// –@üƒ}ƒbƒv‚Ì“Ç‚İ‚İ
+	// æ³•ç·šãƒãƒƒãƒ—ã®èª­ã¿è¾¼ã¿
 	Texture* pTex = CreateObj<Texture>("NormalMap");
 	pTex->Create("Assets/Model/plane/normal.png");
-	// ƒnƒCƒgƒ}ƒbƒv‚Ì“Ç‚İ‚İ
+	// ãƒã‚¤ãƒˆãƒãƒƒãƒ—ã®èª­ã¿è¾¼ã¿
 	Texture* pHeightMap = CreateObj<Texture>("HeightMap");
 	pHeightMap->Create("Assets/Model/plane/height.png");
 	
@@ -146,7 +146,7 @@ void SceneBumpmap::Update(float tick)
 }
 void SceneBumpmap::Draw()
 {
-	// î•ñæ“¾
+	// æƒ…å ±å–å¾—
 	Model* pModel[] = {
 		GetObj<Model>("TangentModel"),
 		GetObj<Model>("TangentPlane")
@@ -154,13 +154,13 @@ void SceneBumpmap::Draw()
 	CameraBase* pCamera = GetObj<CameraBase>("Camera");
 	LightBase* pLight = GetObj<LightBase>("Light");
 
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·s—ñ‚Ìî•ñ
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™è¡Œåˆ—ã®æƒ…å ±
 	DirectX::XMFLOAT4X4 mat[3];
 	DirectX::XMStoreFloat4x4(&mat[0], DirectX::XMMatrixIdentity());
 	mat[1] = pCamera->GetView();
 	mat[2] = pCamera->GetProj();
 
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·ƒ‰ƒCƒg‚Ìî•ñ
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™ãƒ©ã‚¤ãƒˆã®æƒ…å ±
 	DirectX::XMFLOAT3 lightDir =
 		pLight->GetDirection();
 	DirectX::XMFLOAT4 light[] = {
@@ -168,14 +168,14 @@ void SceneBumpmap::Draw()
 		pLight->GetAmbient(),
 		{lightDir.x, lightDir.y, lightDir.z, 0.0f}
 	};
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·ƒJƒƒ‰‚Ìî•ñ
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™ã‚«ãƒ¡ãƒ©ã®æƒ…å ±
 	DirectX::XMFLOAT3 camPos = pCamera->GetPos();
 	DirectX::XMFLOAT4 camera[] = {
 		{camPos.x, camPos.y, camPos.z, 0.0f}
 	};
 
 
-	// ƒVƒF[ƒ_[‚Ìæ“¾
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®å–å¾—
 	Shader* shader[] = {
 		GetObj<Shader>("VS_Object"),
 		GetObj<Shader>("PS_TexColor"),
@@ -185,24 +185,24 @@ void SceneBumpmap::Draw()
 		GetObj<Shader>("PS_ParallaxOcclusion"),
 	};
 	int shaderPair[][2] = {
-		{0, 1}, // ’Êí•\¦
-		{2, 3}, // ƒoƒ“ƒvƒ}ƒbƒsƒ“ƒO
-		{2, 4}, // ‹·ƒ}ƒbƒsƒ“ƒO
-		{2, 5}, // ‹·Õ•Áƒ}ƒbƒsƒ“ƒO
+		{0, 1}, // é€šå¸¸è¡¨ç¤º
+		{2, 3}, // ãƒãƒ³ãƒ—ãƒãƒƒãƒ”ãƒ³ã‚°
+		{2, 4}, // è¦–å·®ãƒãƒƒãƒ”ãƒ³ã‚°
+		{2, 5}, // è¦–å·®é®è”½ãƒãƒƒãƒ”ãƒ³ã‚°
 	};
-	// –@üƒ}ƒbƒvæ“¾
+	// æ³•ç·šãƒãƒƒãƒ—å–å¾—
 	Texture* pNormalMap = GetObj<Texture>("NormalMap");
-	// ƒnƒCƒgƒ}ƒbƒvæ“¾
+	// ãƒã‚¤ãƒˆãƒãƒƒãƒ—å–å¾—
 	Texture* pHeightMap = GetObj<Texture>("HeightMap");
 
 
-	// •`‰æ
+	// æç”»
 	int drawNum = _countof(shaderPair);
 	for (int i = 0; i < drawNum; ++i)
 	{
 		for(int j = 0; j < 2; ++ j)
 		{
-			// À•W‚ÌXV
+			// åº§æ¨™ã®æ›´æ–°
 			DirectX::XMStoreFloat4x4(&mat[0],
 				DirectX::XMMatrixTranspose(
 					DirectX::XMMatrixScaling(0.98f, 0.98f, 0.98f) *
@@ -212,24 +212,24 @@ void SceneBumpmap::Draw()
 					)));
 			mat[0] = mat[0] * pModel[j]->GetScaleBaseMatrix();
 
-			// ’è”ƒoƒbƒtƒ@‚ÌXV
+			// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã®æ›´æ–°
 			shader[shaderPair[i][0]]->WriteBuffer(0, mat);
 			shader[shaderPair[i][0]]->WriteBuffer(1, light);
 			shader[shaderPair[i][0]]->WriteBuffer(2, camera);
 			shader[shaderPair[i][1]]->WriteBuffer(0, light);
 			shader[shaderPair[i][1]]->WriteBuffer(1, camera);
-			// ƒeƒNƒXƒ`ƒƒİ’è
+			// ãƒ†ã‚¯ã‚¹ãƒãƒ£è¨­å®š
 			shader[shaderPair[i][1]]->SetTexture(1, pNormalMap);
 			shader[shaderPair[i][1]]->SetTexture(2, pHeightMap);
 
-			// •`‰æ
+			// æç”»
 			pModel[j]->SetVertexShader(shader[shaderPair[i][0]]);
 			pModel[j]->SetPixelShader(shader[shaderPair[i][1]]);
 			pModel[j]->Draw();
 		}
 
 #ifdef _DEBUG
-		// ÚƒxƒNƒgƒ‹‚ÌƒfƒoƒbƒO•\¦
+		// æ¥ãƒ™ã‚¯ãƒˆãƒ«ã®ãƒ‡ãƒãƒƒã‚°è¡¨ç¤º
 		if (i != 0) continue;
 
 		Geometory::SetView(pCamera->GetView());

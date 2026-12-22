@@ -3,6 +3,7 @@
 // StealthCore.h ― ステルスゲームの中身(プレイヤー・敵AI・ゲーム進行)。ヘッダのみ・DirectX非依存
 // ============================================================================
 #include "LevelLayout.h"
+#include "EndingScene.h"
 #include <cmath>
 #include <vector>
 #include <queue>
@@ -18,11 +19,13 @@ struct AudioHooks
 	void (*playBgm)(const char* name) = nullptr;   // ループ再生。同じ名前なら何もしない実装を推奨
 	void (*stopBgm)()                 = nullptr;
 	void (*playSe)(const char* name)  = nullptr;   // ワンショット
+	void (*setLoop)(const char* channel, const char* clip, float vol, float rate) = nullptr;   // 鳴らし続ける音(音量・速さを毎フレーム指定)
 };
 inline AudioHooks& Audio() { static AudioHooks a; return a; }
 inline void PlaySe(const char* n)  { if (Audio().playSe  && n && n[0]) Audio().playSe(n); }
 inline void PlayBgm(const char* n) { if (Audio().playBgm && n && n[0]) Audio().playBgm(n); }
 inline void StopBgm()              { if (Audio().stopBgm) Audio().stopBgm(); }
+inline void SetLoop(const char* ch, const char* clip, float vol, float rate = 1.0f) { if (Audio().setLoop) Audio().setLoop(ch, clip, vol, rate); }
 
 enum class GameState { Title, Brightness, Difficulty, Story, Playing, Devoured, StageClear, GameClear, Cinematic };   // Cinematic = ムービー(操作できない)   // GameClear = 脱出エンディング
 enum class EnemyMode { Inactive, Patrol, Investigate, Chase, Search };
@@ -160,6 +163,7 @@ struct EnemyData
 	float ceilTimer = 0.0f;              // 巡回中に天井を歩く残り時間
 	bool  hang = false;                  // 天井で待ち伏せ中(動かない)
 	float gait = 0.0f;                   // 歩く脚のアニメ位相
+	float sndX = 1e9f, sndZ = 1e9f;      // 足音用: 前のフレームの位置(動いた速さを出す)
 	float landed = 0.0f;                 // 着地してからの時間(着地の瞬間の演出用)
 	// --- 天井の高さに合わせた上り下り / 吊るされた頭蓋骨 / すれ違い ---
 	float climbDur = 1.0f;               // 壁を上る・下りる時間(天井が高いほど長い)
@@ -236,7 +240,7 @@ struct BossData
 
 // カメラを演出側から指定する(捕食・ムービー)。pitch はラジアン(正で下向き)
 struct CamOverride { bool on = false; float px = 0, py = 1.7f, pz = 0, lx = 0, ly = 1.7f, lz = 1, roll = 0; };
-struct CineData { int type = 0; float t = 0, dur = 0; bool skippable = true; int step = 0; int phase = 0; float t2 = 0; float yaw0 = 0; };
+struct CineData { int type = 0; float t = 0, dur = 0; bool skippable = true; int step = 0; int phase = 0; float t2 = 0; float yaw0 = 0; float t2b = 0; };
 constexpr float kTitleLoopSec = 30.0f;     // タイトル背景: トンネルを進む映像の1周(秒)
 constexpr float kTitleReadySec = 6.5f;     // タイトル: 文字が出そろうまで(秒)
 constexpr int kPrologueLines = 12;          // プロローグの会話の行数(文章は GameUI.h の PrologueLine)
@@ -317,6 +321,7 @@ struct GameData
 	float maxAware = 0.0f; bool anyChase = false; float nearestDist = 99.0f;
 	int   webNear = -1;                  // 切れる巣が近くにあるか(インデックス)
 	float shake = 0.0f;                  // 画面の揺れ
+	float sewerSeT = 4.0f;               // 下水道: 次に水滴・配管・ネズミの音を鳴らすまで(秒)
 	float enemySpeedMul = 1.0f;          // 敵の速度倍率(全ステージ共通)
 	float awareMul = 1.0f;               // 発見されるまでの速さの倍率
 	bool  godMode = false;
@@ -325,6 +330,7 @@ struct GameData
 inline GameData& Game() { static GameData g; return g; }
 
 // ---------------------------------------------------------------------------
+inline void StartStage(int stage);       // 下で定義(冒頭のムービーの終わりで呼ぶ)
 namespace StealthImpl
 {
 	inline bool InAny(float x, float z, bool crouching)           // プレイヤーが立てる場所か
@@ -475,15 +481,66 @@ namespace StealthImpl
 		if (d < 0.01f) { dx = std::sin(B.body.yaw); dz = std::cos(B.body.yaw); d = 1.0f; }
 		B.dx = dx / d; B.dz = dz / d;
 	}
-	// 足音: 歩く音から切り出した4つを順に変えて鳴らす(同じ音の繰り返しに聞こえないように)
+	// プレイヤーの足音: playerwalk.mp3 から切り出した4歩を、同じ音が続かないよう順に変えて鳴らす
 	inline const char* StepSe()
 	{
 		static const char* n[4] = { "se_step_1", "se_step_2", "se_step_3", "se_step_4" };
+		static const char* w[4] = { "se_step_sewer_1", "se_step_sewer_2", "se_step_sewer_3", "se_step_sewer_4" };   // 下水道: 水をはねる足音
 		static int last = 0;
 		int k = (int)(Rand01() * 3.999f);
 		if (k == last) k = (k + 1) % 4;
 		last = k;
-		return n[k];
+		return (Level().stepSe == "se_step_sewer") ? w[k] : n[k];
+	}
+	// クモの足音(walk.wav): いちばん近くで動いているクモほど大きく。走ると速く。壁の向こうはこもった小ささに
+	//   毎フレーム呼ぶ(SceneRoot から)。ラスボスは同じ音を遅く・大きく鳴らす
+	inline void UpdateSpiderSounds(GameData& G, LevelData& L, float dt)
+	{
+		const bool live = (G.state == GameState::Playing || G.state == GameState::Cinematic) && dt > 0.0f;
+		const float lx = G.cam.on ? G.cam.px : G.p.x, lz = G.cam.on ? G.cam.pz : G.p.z;      // 聞く位置
+		float vol = 0.0f, rate = 1.0f, bvol = 0.0f, brate = 0.7f;
+		auto hear = [&](EnemyData& E, float reach, float& outVol, float& outRate, float baseRate)
+			{
+				const float mx = E.x - E.sndX, mz = E.z - E.sndZ;
+				float sp = (E.sndX > 1e8f) ? 0.0f : std::sqrt(mx * mx + mz * mz) / dt;
+				E.sndX = E.x; E.sndZ = E.z;
+				if (!live || !E.active || E.dormant || sp > 15.0f || sp < 0.15f) return;
+				if (E.surf == 4) return;                                      // 糸で落ちている最中は足音なし
+				const float dx = E.x - lx, dz = E.z - lz, d = std::sqrt(dx * dx + dz * dz);
+				float nearK = 1.0f - d / reach;
+				if (nearK <= 0.0f) return;
+				float v = nearK * nearK * std::clamp(sp / 2.0f, 0.35f, 1.0f);
+				if (!HasLOS(E.x, E.z, lx, lz)) v *= 0.45f;
+				if (v > outVol) { outVol = v; outRate = std::clamp(baseRate * (0.85f + 0.12f * sp), baseRate * 0.9f, baseRate * 1.35f); }
+			};
+		for (EnemyData& E : G.enemies) hear(E, 16.0f, vol, rate, 1.0f);
+		if (G.state == GameState::Cinematic && G.cine.type == 1) hear(G.cineSpider, 22.0f, vol, rate, 1.0f);
+		if (G.boss.active) hear(G.boss.body, 26.0f, bvol, brate, 1.0f);
+		SetLoop("spider_walk", "se_spider_walk", (std::min)(1.0f, vol), rate);
+		SetLoop("boss_walk", "se_boss_walk", (std::min)(1.0f, bvol * 1.2f), brate);     // ボスは低く重い別の足音
+
+		// ステージの環境音(ずっと鳴らす)。回想・タイトル・エンディングでは止める
+		const bool flashback = (G.state == GameState::Cinematic && G.cine.type == 5);
+		const bool ambOn = dt > 0.0f && !flashback &&
+			(G.state == GameState::Playing || G.state == GameState::Cinematic || G.state == GameState::Devoured || G.state == GameState::StageClear);
+		const bool surface = (G.state == GameState::GameClear);          // エンディング: 地上の風と鳥の声
+		const bool arrival = (G.state == GameState::Cinematic && G.cine.type == 6);   // 冒頭: 夕暮れの風と虫の声
+		if (surface) SetLoop("amb", "se_amb_surface", (dt > 0.0f && G.stateTimer < Ending::kClearAt + 6.0f) ? 1.0f : 0.0f);
+		else if (arrival) SetLoop("amb", "se_amb_dusk", dt > 0.0f ? 1.0f : 0.0f);
+		else SetLoop("amb", L.ambientSe.c_str(), ambOn ? 1.0f : 0.0f);
+		// 懐中電灯が点いている間のかすかなジー音
+		SetLoop("flash_hum", "se_flashlight_hum", (live && !flashback && G.p.flashlight) ? 0.7f : 0.0f);
+		// 下水道ならではの音: 水滴・配管・泡・ネズミを、ときどきどこかで
+		if (G.state == GameState::Playing && dt > 0.0f && L.stepSe == "se_step_sewer")
+		{
+			G.sewerSeT -= dt;
+			if (G.sewerSeT <= 0.0f)
+			{
+				static const char* sw[6] = { "se_sewer_drip_1", "se_sewer_drip_2", "se_sewer_drip_1", "se_sewer_pipe", "se_sewer_gurgle", "se_sewer_rat" };
+				PlaySe(sw[(int)(Rand01() * 5.999f)]);
+				G.sewerSeT = 4.0f + 7.0f * Rand01();
+			}
+		}
 	}
 	inline void Devour(GameData& G, float x, float z, int idx = -1, bool byBoss = false)
 	{
@@ -492,6 +549,7 @@ namespace StealthImpl
 		G.cam = CamOverride();
 		StopBgm(); G.curBgm.clear();
 		PlaySe(byBoss ? "se_boss_attack" : "se_spider_attack");      // 捕まった瞬間: ボス / 頭蓋骨クモ
+		PlaySe("se_scream_catch");                                    // 「うわっ」
 	}
 	inline void StartBoss()
 	{
@@ -729,6 +787,7 @@ namespace StealthImpl
 			x += px / l * 0.08f; z += pz / l * 0.08f;
 		}
 	}
+	inline float IntroS(const LevelData& L, size_t i) { return i < L.introS.size() ? L.introS[i] : 0.0f; }
 	// 冒頭ムービー: 頭蓋骨のクモが、先の通路を通り過ぎていく。通り道の各点に「壁の高さ(0:床 1:天井)」があり、壁を斜めに這い上がることもある
 	inline void StartIntro(GameData& G, LevelData& L)
 	{
@@ -738,15 +797,42 @@ namespace StealthImpl
 		S.variant = L.introVariant; S.scale = (L.introVariant == 2) ? 1.3f : 1.0f;
 		S.x = L.introPath[0].x; S.z = L.introPath[0].z;
 		S.yaw = std::atan2(L.introPath[1].x - S.x, L.introPath[1].z - S.z);
+		{	// カメラは固定なので、画面の外を歩く長い前置きは飛ばす: 画面の端(正面から ±52 度)のすぐ外から歩き出す
+			const float cx0 = L.introCamSet ? L.introCamX : L.startX, cz0 = L.introCamSet ? L.introCamZ : L.startZ;
+			const float yawS = L.startYawDeg * 3.14159265f / 180.0f, edge = 52.0f * 3.14159265f / 180.0f;
+			auto ang = [&](float x, float z) { return std::fabs(WrapPi(std::atan2(x - cx0, z - cz0) - yawS)); };
+			if (L.introPath.size() >= 2 && ang(S.x, S.z) > edge && ang(L.introPath[1].x, L.introPath[1].z) <= edge + 0.2f)
+			{
+				const Vec2f a0 = L.introPath[0], a1 = L.introPath[1];
+				float lo = 0.0f, hi = 1.0f;                        // 端に入る位置を二分法で探す
+				for (int it = 0; it < 20; ++it)
+				{
+					const float m = 0.5f * (lo + hi);
+					if (ang(a0.x + (a1.x - a0.x) * m, a0.z + (a1.z - a0.z) * m) > edge) lo = m; else hi = m;
+				}
+				const float m = (std::max)(0.0f, lo - 0.08f);
+				S.x = a0.x + (a1.x - a0.x) * m; S.z = a0.z + (a1.z - a0.z) * m;
+			}
+		}
 		S.side = L.introSide; S.wallDist = L.introWallDist;
 		const WalkRect* r = RectAt(S.x, S.z, true); S.ceilH = r ? r->ceilH : 3.6f;
 		const float yaw = L.startYawDeg * 3.14159265f / 180.0f;
 		float cx = L.introCamSet ? L.introCamX : L.startX, cz = L.introCamSet ? L.introCamZ : L.startZ;
 		SafeCamPos(cx, cz);
-		SetLook(G.cam, cx, 1.7f, cz, yaw, 0.0f);
+		// カメラは最後まで動かさない。クモが止まる場所(無ければ正面)が画面に入るよう、上下の角度だけ最初に決める
+		float pitch = 0.04f;
+		if (L.introPauseIdx > 0 && L.introPauseIdx < (int)L.introPath.size())
+		{
+			const Vec2f pp = L.introPath[L.introPauseIdx];
+			const WalkRect* pr = RectAt(pp.x, pp.z, true);
+			const float h = 0.3f + IntroS(L, (size_t)L.introPauseIdx) * ((pr ? pr->ceilH : 3.6f) - 0.3f);   // 壁を上っている高さ
+			const float dd = (std::max)(1.0f, std::sqrt((pp.x - cx) * (pp.x - cx) + (pp.z - cz) * (pp.z - cz)));
+			pitch = std::clamp(-0.55f * std::atan2(h - 1.7f, dd), -0.30f, 0.10f);
+		}
+		SetLook(G.cam, cx, 1.7f, cz, yaw, pitch);
 		G.cine.yaw0 = yaw;
+		G.cine.t2 = pitch;
 	}
-	inline float IntroS(const LevelData& L, size_t i) { return i < L.introS.size() ? L.introS[i] : 0.0f; }
 	inline void UpdateCineIntro(GameData& G, LevelData& L, const PlayerInput& in, float dt)
 	{
 		CineData& C = G.cine; EnemyData& S = G.cineSpider;
@@ -787,24 +873,14 @@ namespace StealthImpl
 			}
 		}
 		else { S.timer += dt; if (S.timer > 1.2f) finished = true; }
-		// カメラ: その場から、クモを目で追う(壁・天井の上も)
-		const SpiderPose sp = GetSpiderPose(S, 0.5f * S.scale);
-		const float px = G.cam.px, pz = G.cam.pz;
-		const float yaw0 = std::atan2(G.cam.lx - px, G.cam.lz - pz);
-		const float want = std::atan2(sp.x - px, sp.z - pz);
-		const float dist = std::sqrt((sp.x - px) * (sp.x - px) + (sp.z - pz) * (sp.z - pz));
-		const float k = (std::min)(1.0f, dt * 2.2f);
-		float yaw = yaw0 + WrapPi(want - yaw0) * k;
-		{	// 横の壁を向かないよう、正面から ±introYawLimit 度までに抑える(クモが壁の向こうにいる間は待つ)
-			const float lim = L.introYawLimit * 3.14159265f / 180.0f;
-			const float d = WrapPi(yaw - C.yaw0);
-			if (d > lim) yaw = C.yaw0 + lim; else if (d < -lim) yaw = C.yaw0 - lim;
+		{	// 画面から出ていったら(止まる場所を過ぎたあと)、少し間をおいて終える
+			const float ang = std::fabs(WrapPi(std::atan2(S.x - G.cam.px, S.z - G.cam.pz) - C.yaw0));
+			const bool pastPause = L.introPauseIdx < 0 || (int)S.pathIdx > L.introPauseIdx;
+			if (pastPause && ang > 1.0f && C.t > 2.0f) { C.t2b += dt; if (C.t2b > 1.0f) finished = true; }
 		}
-		const float cp = std::sqrt((G.cam.lx - px) * (G.cam.lx - px) + (G.cam.lz - pz) * (G.cam.lz - pz));
-		const float pitch0 = std::atan2(G.cam.py - G.cam.ly, (std::max)(0.01f, cp));
-		const float pitchW = 0.9f * std::atan2(1.7f - sp.y, (std::max)(1.0f, dist));
-		const float pitch = pitch0 + (pitchW - pitch0) * k;
-		SetLook(G.cam, px + 0.02f * std::sin(C.t * 1.1f), 1.7f + 0.012f * std::sin(C.t * 1.7f), pz, yaw, pitch);
+		// カメラ: 動かさない(固定)。クモのほうが、画面の中に現れて通り過ぎていく
+		SetLook(G.cam, G.cam.px, 1.7f, G.cam.pz, C.yaw0, C.t2);
+		G.cam.roll = 0.0f;
 		if (C.t > 1.0f && C.skippable && in.menuOk) finished = true;
 		if (C.t > C.dur) finished = true;
 		if (finished) EndCinematic(G);
@@ -1017,7 +1093,6 @@ namespace StealthImpl
 		StartCinematic(G, 4, 999.0f, true);
 		G.guardX = L.guardX; G.guardZ = L.guardZ; G.guardYaw = 3.14159265f; G.guardWalk = false; G.fade = 1.0f;
 		SetLook(G.cam, L.proStartX, 1.7f, L.proStartZ, 0.0f, 0.05f);
-		PlaySe("se_amb_tunnel");
 	}
 	inline void UpdatePrologue(GameData& G, LevelData& L, const PlayerInput& in, float dt)
 	{
@@ -1037,7 +1112,6 @@ namespace StealthImpl
 			float gy, gp; lookAt(gx, gHead, gz, x, eye, z, gy, gp);
 			const float turn = Sm((C.t - (kWalk - 2.5f)) / 2.5f);
 			yaw = WrapPi(gy) * turn; pitch = 0.04f + (gp - 0.04f) * turn;
-			if (std::fmod(C.t, 0.55f) < dt && k < 0.97f) PlaySe(StepSe());
 			if (C.t >= kWalk) { C.phase = 1; C.t2 = 0.0f; C.step = 0; }
 		}
 		else if (C.phase == 1)             // 会話(Enter / A で次へ。読み終わる時間がたつと自動で進む)
@@ -1063,7 +1137,6 @@ namespace StealthImpl
 			float gy, gp; lookAt(gx, gHead, gz, x, eye, z, gy, gp);
 			const float back = Sm((u - 0.4f) / 1.2f);
 			yaw = WrapPi(gy) * (1.0f - back); pitch = gp * (1.0f - back) + 0.10f * duck;
-			if (std::fmod(u, 0.55f) < dt && u > 0.6f && k < 0.98f) PlaySe(StepSe());
 			if (u > 6.4f) { C.phase = 3; C.t2 = 0.0f; PlaySe("se_collapse"); }
 		}
 		else                               // 背後で入口が崩れる → 暗転して開始
@@ -1094,10 +1167,21 @@ namespace StealthImpl
 		G.cam.on = false;                                 // 画面は回想の絵でおおう(カメラはそのまま)
 		StopBgm(); G.curBgm.clear(); PlayBgm("bgm_flashback"); PlaySe("se_flashback");
 	}
+	// エンディングのカメラ(EndingScene.h の時間割どおり)
+	inline void ApplyEndingCam(GameData& G)
+	{
+		const Ending::Pose P = Ending::At(G.stateTimer);
+		G.cam.on = G.stateTimer < Ending::kClearAt;
+		G.cam.px = P.camX; G.cam.py = P.camY; G.cam.pz = P.camZ;
+		G.cam.lx = P.lookX; G.cam.ly = P.lookY; G.cam.lz = P.lookZ; G.cam.roll = P.roll;
+	}
 	inline void GoEnding(GameData& G)
 	{
-		G.state = GameState::GameClear; G.stateTimer = 0; G.cam = CamOverride();
-		StopBgm(); G.curBgm.clear(); PlaySe("se_game_clear"); PlayBgm("bgm_ending");
+		// 地上のムービーへ(EndingScene.h)。最初は曲なしで、風と鳥の声だけ
+		G.state = GameState::GameClear; G.stateTimer = 0; G.cam = CamOverride(); G.cine = CineData();
+		G.p.flashlight = false; G.enemies.clear(); G.cineSpider.active = false; G.cineSwarm.clear(); G.boss.active = false;
+		StopBgm(); G.curBgm.clear(); PlaySe("se_game_clear");
+		ApplyEndingCam(G);
 	}
 	inline void UpdateFlashback(GameData& G, const PlayerInput& in, float dt)
 	{
@@ -1109,6 +1193,42 @@ namespace StealthImpl
 		}
 		else if (C.t2 > 5.0f || ((in.menuOk || in.interactTap) && C.t2 > 1.0f)) GoEnding(G);   // 主人公のひとこと → エンディング
 	}
+	// 冒頭: タクシーでトンネルへ(EndingScene.h の Ending::ArrivalAt)。終わると 1面(プロローグ)へ
+	inline void ApplyArrivalCam(GameData& G)
+	{
+		const Ending::Pose P = Ending::ArrivalAt(G.cine.t);
+		G.cam.on = true;
+		G.cam.px = P.camX; G.cam.py = P.camY; G.cam.pz = P.camZ;
+		G.cam.lx = P.lookX; G.cam.ly = P.lookY; G.cam.lz = P.lookZ; G.cam.roll = 0.0f;
+		G.fade = P.fade;
+	}
+	inline void StartArrival(GameData& G)
+	{
+		StartCinematic(G, 6, Ending::kArrEnd, true);
+		G.p.flashlight = false;
+		StopBgm(); G.curBgm.clear();
+		PlaySe("se_taxi_arrive");                         // 近づいて止まり、アイドリング
+		ApplyArrivalCam(G);
+	}
+	inline void UpdateArrival(GameData& G, const PlayerInput& in, float dt)
+	{
+		CineData& C = G.cine;
+		const float prev = C.t;
+		C.t += dt;
+		if (in.menuBack && C.t < Ending::kArrEnd - 1.6f) C.t = Ending::kArrEnd - 1.6f;        // スキップ(暗転してプロローグへ)
+		else if (in.menuOk && C.t > 0.8f)                                                       // 次の場面へ
+		{
+			float nt = Ending::kArrEnd - 1.6f;
+			for (int i = 0; i < Ending::kArrCutCount; ++i) if (Ending::kArrCut[i] > C.t + 0.05f) { nt = Ending::kArrCut[i]; break; }
+			C.t = (std::max)(C.t, nt);
+		}
+		auto cross = [&](float x) { return prev < x && C.t >= x && C.t - x < 0.6f; };
+		if (cross(Ending::kArrDoorOpen)) PlaySe("se_car_door");
+		if (cross(Ending::kArrDoorClose)) PlaySe("se_car_door");
+		if (cross(Ending::kArrLeave)) PlaySe("se_taxi_leave");
+		ApplyArrivalCam(G);
+		if (C.t >= Ending::kArrEnd) { G.cam = CamOverride(); StartStage(0); }               // → 警備員との会話(プロローグ)
+	}
 	inline void UpdateCinematic(GameData& G, LevelData& L, const PlayerInput& in, float dt)
 	{
 		if (G.cine.type == 1) UpdateCineIntro(G, L, in, dt);
@@ -1116,6 +1236,7 @@ namespace StealthImpl
 		else if (G.cine.type == 3) UpdateCineBoss(G, L, in, dt);
 		else if (G.cine.type == 4) UpdatePrologue(G, L, in, dt);
 		else if (G.cine.type == 5) { UpdateFlashback(G, in, dt); return; }
+		else if (G.cine.type == 6) { UpdateArrival(G, in, dt); return; }
 		else EndCinematic(G);
 	}
 
@@ -1146,7 +1267,12 @@ namespace StealthImpl
 		G.cam.roll = 0.32f * Sm((t - 1.2f) / 3.0f) + 0.05f * std::sin(t * 0.8f);
 		// 噛みつき
 		const float bite[3] = { kDevourBite1, kDevourBite2, kDevourBite3 };
-		if (G.devourBites < 3 && t >= bite[G.devourBites]) { ++G.devourBites; G.shake = 1.0f; PlaySe("se_devour"); }
+		if (G.devourBites < 3 && t >= bite[G.devourBites])
+		{
+			++G.devourBites; G.shake = 1.0f; PlaySe("se_devour");
+			if (G.devourBites == 1) PlaySe("se_scream");              // 1回目: 悲鳴
+			else if (G.devourBites == 3) PlaySe("se_scream_weak");    // 最後: 弱っていく声
+		}
 	}
 }
 
@@ -1171,7 +1297,7 @@ inline void StartStage(int stage)
 	G.cam = CamOverride(); G.cine = CineData(); G.cineSpider = EnemyData(); G.hallWoken = false; G.devourIdx = -1;
 	G.curBgm.clear();
 	StealthImpl::SetBgm(L.bgm);
-	PlaySe(L.ambientSe.c_str());
+	G.sewerSeT = 4.0f;                                                // 環境音は UpdateSpiderSounds でループ再生
 	// 冒頭ムービー(その面で最初の1回だけ。やり直しでは出ない)
 	G.reading = -1; G.noteNear = -1; G.fade = 0.0f; G.monoNote = -1;
 	G.p.flashlight = false;                                           // どの面も懐中電灯は消えた状態で始まる(F / Y で点ける)
@@ -1525,6 +1651,7 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 		G.stateTimer += dt;
 		G.titleCamT += dt;
 		StealthImpl::UpdateTitleCam(G, L);
+		StealthImpl::SetBgm("bgm_title");            // タイトル曲: 見えない何かの気配(明るさ・難易度・物語の間も続ける)
 		if (in.menuOk)
 		{
 			if (G.stateTimer < kTitleReadySec) G.stateTimer = kTitleReadySec;      // 演出の途中なら、まず全部出す
@@ -1541,13 +1668,13 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 		if (in.menuUp)   { G.menuIdx = (G.menuIdx + 2) % 3; PlaySe("se_menu_move"); }
 		if (in.menuDown) { G.menuIdx = (G.menuIdx + 1) % 3; PlaySe("se_menu_move"); }
 		if (in.menuBack) { G.state = GameState::Brightness; return; }
-		if (in.menuOk)   { ApplyDifficulty(G.menuIdx); G.state = GameState::Story; G.storyPage = 0; G.storyT = 0.0f; PlaySe("se_menu_ok"); PlayBgm("bgm_story"); }
+		if (in.menuOk)   { ApplyDifficulty(G.menuIdx); G.state = GameState::Story; G.storyPage = 0; G.storyT = 0.0f; PlaySe("se_menu_ok"); }
 		return;
 	case GameState::Story:
 		G.storyT += dt;
 		if (in.menuOk) { if (G.storyT < 2.0f) G.storyT = 2.0f; else { ++G.storyPage; G.storyT = 0.0f; } }
 		if (G.storyT > 7.5f) { ++G.storyPage; G.storyT = 0.0f; }
-		if (G.storyPage >= StoryPageCount()) { StartStage(0); }
+		if (G.storyPage >= StoryPageCount()) { StealthImpl::StartArrival(G); }   // 物語 → タクシーでトンネルへ → 1面
 		return;
 	default: break;
 	}
@@ -1557,9 +1684,26 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 	if (G.state == GameState::Cinematic) { G.stateTimer += dt; StealthImpl::UpdateCinematic(G, L, in, dt); return; }
 	if (G.state == GameState::GameClear)
 	{
+		const float prevT = G.stateTimer;
 		G.stateTimer += dt;
-		const int page = (int)(G.stateTimer / 6.0f);
-		if (in.menuOk && page < EndingPageCount()) G.stateTimer = (page + 1) * 6.0f;
+		if (in.menuOk && G.stateTimer < Ending::kClearAt - 2.0f)            // Enter: 次の場面へ
+		{
+			float nt = Ending::kCut[Ending::kCutCount - 1];
+			for (int i = 0; i < Ending::kCutCount; ++i) if (Ending::kCut[i] > G.stateTimer + 0.05f) { nt = Ending::kCut[i]; break; }
+			G.stateTimer = nt;
+		}
+		const float t = G.stateTimer;
+		auto cross = [&](float x, float late) { return prevT < x && t >= x && t - x < late; };   // late: 飛ばした時に、遅れて鳴らさない
+		if (cross(Ending::kCollapseAt, 1.0f)) PlaySe("se_tunnel_collapse");                     // 入口が崩れる
+		if (t > Ending::kCollapseAt && t < Ending::kCollapseAt + 2.6f)
+			G.shake = (std::max)(G.shake, 0.55f * (1.0f - (t - Ending::kCollapseAt) / 2.6f));
+		if (cross(35.25f, 0.5f)) PlaySe("se_car_door");                                          // 運転席
+		if (cross(35.6f, 0.5f)) PlaySe("se_car_door");                                           // 助手席
+		if (cross(36.3f, 1.0f)) PlaySe("se_car_drive");                                          // エンジン → 走り去る
+		if (cross(Ending::kCut[5], 99.0f)) PlayBgm("bgm_ending");                                // 車が去る所から子守唄
+		if (cross(Ending::kGhostIn, 1.5f)) PlaySe("se_ghost");                                   // しずの面影
+		if (cross(Ending::kClearAt, 99.0f)) PlaySe("se_clear_title");
+		ApplyEndingCam(G);
 		return;
 	}
 	if (G.state == GameState::StageClear)
@@ -1568,7 +1712,7 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 		if (G.stateTimer > 1.5f)
 		{
 			if (L.stage + 1 < StageCount()) StartStage(L.stage + 1);
-			else { G.state = GameState::GameClear; G.stateTimer = 0; StopBgm(); G.curBgm.clear(); PlaySe("se_game_clear"); PlayBgm("bgm_ending"); }
+			else StealthImpl::GoEnding(G);
 		}
 		return;
 	}
@@ -1609,7 +1753,7 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 	bool wasCrouch = P.crouching;
 	P.crouching = in.crouch || forcedCrouch;
 	if (P.crouching != wasCrouch) PlaySe("se_crouch");
-	if (in.flashToggle) { P.flashlight = !P.flashlight; PlaySe("se_flashlight"); }
+	if (in.flashToggle) { P.flashlight = !P.flashlight; PlaySe(P.flashlight ? "se_flashlight_on" : "se_flashlight_off"); }
 
 	float sy = std::sin(in.yaw), cy = std::cos(in.yaw);
 	float mx = sy * in.forward + cy * in.strafe, mz = cy * in.forward - sy * in.strafe;
@@ -1653,8 +1797,14 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 		float nx = P.x + mx * k, nz = P.z + mz * k;
 		if (canStand(nx, P.z, P.crouching)) P.x = nx;
 		if (canStand(P.x, nz, P.crouching)) P.z = nz;
-		P.stepAccum += speed * dt;
-		if (P.stepAccum > 1.3f) { P.stepAccum = 0; PlaySe(StepSe()); }
+		// 足音は走っている時だけ(歩く・しゃがむ時は静か)
+		const bool runningStep = in.run && !P.crouching;
+		if (runningStep)
+		{
+			P.stepAccum += speed * dt;
+			if (P.stepAccum > 1.5f) { P.stepAccum = 0; PlaySe(StepSe()); }
+		}
+		else P.stepAccum = 1.2f;            // 走り出したら、すぐ1歩目が鳴る
 	}
 	// 通れない巣: 近くで E を長押しすると切れる(音が出る)
 	G.webNear = -1;
@@ -1672,13 +1822,28 @@ inline void UpdateGame(float dt, const PlayerInput& in)
 			WebDef& w = L.webs[G.webNear];
 			if (in.interact)
 			{
-				if (w.cut <= 0.0f) PlaySe("se_web_cut");
+				// 切っている間: 糸が1本ずつ切れる「プツッ」を、間をばらつかせて鳴らす(終わりに近いほど細かく)
+				w.snipT -= dt;
+				if (w.snipT <= 0.0f)
+				{
+					static const char* snip[3] = { "se_web_snip_1", "se_web_snip_2", "se_web_snip_3" };
+					PlaySe(snip[(int)(Rand01() * 2.999f)]);
+					const float k = w.cut / (std::max)(0.01f, G.webCutTime);
+					w.snipT = (0.30f + 0.22f * Rand01()) * (1.0f - 0.45f * k);
+					G.shake = (std::max)(G.shake, 0.06f);                 // 糸を引っぱる手ごたえ(ごく小さく)
+				}
 				w.cut += dt;
-				if (w.cut >= G.webCutTime) { w.torn = true; PlaySe("se_web_tear"); G.webNear = -1; }
+				if (w.cut >= G.webCutTime)
+				{
+					w.torn = true; w.tornT = 0.0f; G.webNear = -1;
+					PlaySe("se_web_tear");                                 // ブツッと切れる
+					G.shake = (std::max)(G.shake, 0.22f);
+				}
 			}
-			else w.cut = (std::max)(0.0f, w.cut - dt * 2.0f);
+			else { w.cut = (std::max)(0.0f, w.cut - dt * 2.0f); w.snipT = 0.0f; }
 		}
 	}
+	for (WebDef& w : L.webs) if (w.torn && w.tornT < 1.0f) w.tornT += dt;     // ちぎれて消えていく演出の時間
 	const bool cutting = (G.webNear >= 0 && in.interact);
 	P.noiseRadius = cutting ? (std::max)(G.webCutNoise, P.noiseRadius)
 		: (!P.moving ? 0.0f : (P.crouching ? G.hearCrouch : ((in.run || dashing) ? G.hearRun : G.hearWalk)));

@@ -1,4 +1,4 @@
-#ifndef __SCENE_DISSOLVE_H__
+ï»¿#ifndef __SCENE_DISSOLVE_H__
 #define __SCENE_DISSOLVE_H__
 
 #include "SceneBase.hpp"
@@ -11,7 +11,7 @@ public:
 	void Update(float tick);
 	void Draw();
 private:
-	float m_time; // Œo‰ßŠÔ
+	float m_time; // çµŒéæ™‚é–“
 };
 
 #endif // __SCENE_DISSOLVE_H__

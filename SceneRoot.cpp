@@ -24,6 +24,7 @@
 //--- 定数定義
 enum SceneKind
 {
+	//SCENE_BLANK,		// 空きシーン
 	SCENE_VISUAL,		// 01_シェーダー入門
 	//SCENE_ANIMATION,	// ワンスキンアニメーションサンプル
 	SCENE_MAX			// 終端
@@ -39,6 +40,10 @@ void SceneRoot::ChangeScene()
 	switch (m_index)
 	{
 	default:
+	//case SCENE_BLANK:
+		//AddSubScene<SceneBlank>();
+		//m_sceneName = "SCENE_BLANK";
+		//break;
 	case SCENE_VISUAL:
 		AddSubScene<SceneVisual>();
 		m_sceneName = "SCENE_VISUAL";
@@ -98,7 +103,7 @@ namespace
 			if (IsKeyTrigger('M') || PadTrigger(PAD_BACK)) G.showMap = !G.showMap;
 			if (IsKeyTrigger('R') || PadTrigger(PAD_START))
 			{
-				if (G.state == GameState::GameClear && G.stateTimer > EndingPageCount() * 6.0f + 2.0f) { StartFlow(); ResetView(); }   // タイトルへ
+				if (G.state == GameState::GameClear && G.stateTimer > Ending::kClearAt + 2.0f) { StartFlow(); ResetView(); }   // タイトルへ
 				else if (G.state == GameState::Devoured && G.stateTimer > kDevourRetryAt) { StartStage(L.stage); ResetView(); }         // やり直し
 			}
 
@@ -164,6 +169,7 @@ namespace
 			g_rtHeld = PadRightTrigger() > 0.6f;
 			G.bossVisualH = (EnemyRig::P().arachne ? 3.0f : 1.7f) * EnemyRig::P().bossScale;   // ムービーのカメラ用
 			UpdateGame(tick, in);
+			StealthImpl::UpdateSpiderSounds(G, Level(), tick);       // クモの足音(近いほど大きく)
 			// 被弾・捕食のときコントローラーを振動させる
 			{
 				float vib = G.p.hurtT > 0.0f ? 0.8f : 0.0f;
@@ -282,7 +288,8 @@ void SceneRoot::Init()
 				Model* m = CreateObj<Model>(("L_" + p.model).c_str());
 				// water_* は gltf ではなく Assets/Model/water/<名前>.obj(平面1枚)
 				const bool isWater = p.model.compare(0, 6, "water_") == 0;
-				const std::string path = isWater ? "Assets/Model/water/" + p.model + ".obj" : "gltf/gltf/" + p.model + ".gltf";
+				const bool isFill = p.model.compare(0, 5, "fill_") == 0;   // すき間ふさぎの板: Assets/Model/fill/<名前>.obj(gltf と同じ座標)
+				const std::string path = isWater ? "Assets/Model/water/" + p.model + ".obj" : (isFill ? "Assets/Model/fill/" + p.model + ".obj" : "gltf/gltf/" + p.model + ".gltf");
 				if (!m->Load(path.c_str(), 1.0f, true, true))
 					DebugLog::log(DebugLog::INFO_LOG, "Level model load failed: " + path);
 			}
@@ -314,7 +321,8 @@ void SceneRoot::Init()
 			const char* fb[GameUI::FB_COUNT] = { "fb_walk_a", "fb_walk_b", "fb_stand", "fb_pull", "fb_arachne_front", "fb_arachne_side", "fb_girl", "fb_girl_side",
 				"fb_she_front", "fb_she_back", "fb_she_side", "fb_fam_front", "fb_fam_back", "fb_fam_side", "fb_ar_front", "fb_ar_side", "bg_village", "bg_shrine",
 				"fb_man_front", "fb_man_back", "fb_man_side",
-				"fb_young_front", "fb_young_back", "fb_young_side", "fb_old_front", "fb_old_back", "fb_old_side", "fb_res_front", "fb_res_side" };
+				"fb_young_front", "fb_young_back", "fb_young_side", "fb_old_front", "fb_old_back", "fb_old_side", "fb_res_front", "fb_res_side",
+				"fb_words_jp0", "fb_words_jp1", "fb_words_en0", "fb_words_en1", "fb_young_walk", "fb_young_talk", "fb_res_walk", "fb_res_talk" };
 			for (int i = 0; i < GameUI::FB_COUNT; ++i)
 			{
 				const std::string path = std::string("Assets/Texture/flashback/") + fb[i] + ".png";
@@ -337,6 +345,48 @@ void SceneRoot::Init()
 				guard->LoadAnimation("Assets/Model/Akai/Akai_Idle.fbx", "Idle", true);
 				guard->LoadAnimation("Assets/Model/Akai/Akai_Idle.fbx", "Talk", true);     // Akai には話す動きが無いので、立ち姿で代用
 				guard->LoadAnimation("Assets/Model/Akai/Akai_Walk.fbx", "Walk", true);
+			}
+		}
+		{	// 隠れ場所の火(ろうそく・ランタン): Assets/Model/fire(Tools/make_fire_props.py で作る)
+			const char* fp[] = { "candle_wax", "candle_dish", "candle_wick", "flame", "lantern_frame", "lantern_glass" };
+			for (const char* n : fp)
+			{
+				const std::string path = std::string("Assets/Model/fire/") + n + ".obj";
+				if (!SpiderModels::FileExists(path)) continue;
+				CreateObj<Model>((std::string("FP_") + n).c_str())->Load(path.c_str(), 1.0f, false, true);
+			}
+		}
+		{	// エンディング(地上)の素材: Assets/Model/surface(Tools/make_surface.py で作る)
+			const char* sf[][2] = { { "SF_sky", "sky" }, { "SF_sky_dusk", "sky_dusk" }, { "SF_ground", "ground" }, { "SF_road", "road" }, { "SF_path", "path" }, { "SF_portal", "portal" }, { "SF_portal_dark", "portal_dark" },
+				{ "SF_rubble", "rubble_face" }, { "SF_rock0", "rock_0" }, { "SF_rock1", "rock_1" }, { "SF_rock2", "rock_2" }, { "SF_trunk", "tree_trunk" },
+				{ "SF_leaves", "tree_leaves" }, { "SF_round", "tree_round" }, { "SF_box", "box" }, { "SF_car_lower", "car_lower" }, { "SF_car_upper", "car_upper" },
+				{ "SF_car_glass", "car_glass" } };
+			for (auto& d : sf)
+			{
+				const std::string path = std::string("Assets/Model/surface/") + d[1] + ".obj";
+				if (!SpiderModels::FileExists(path)) continue;
+				Model* m = CreateObj<Model>(d[0]);
+				if (!m->Load(path.c_str(), 1.0f, false, true)) DebugLog::log(DebugLog::INFO_LOG, "Surface model load failed: " + path);
+			}
+			// 主人公(Assets/Model/hero = male_explorer。Idle / Talk / Walk)。無ければ Akai、それも無ければ警官の姿を借りる
+			if (SpiderModels::FileExists("Assets/Model/hero/hero.fbx"))
+			{
+				Model* hero = CreateObj<Model>("Hero");
+				if (hero->Load("Assets/Model/hero/hero.fbx", 1.0f, true, false))
+				{
+					hero->LoadAnimation("Assets/Model/hero/hero_Idle.fbx", "Idle", true);
+					hero->LoadAnimation("Assets/Model/hero/hero_Talk.fbx", "Talk", true);
+					hero->LoadAnimation("Assets/Model/hero/hero_Walk.fbx", "Walk", true);
+				}
+			}
+			else if (SpiderModels::FileExists("Assets/Model/Akai/Akai.fbx"))
+			{
+				Model* hero = CreateObj<Model>("Hero");
+				if (hero->Load("Assets/Model/Akai/Akai.fbx", 0.01f, true, false))
+				{
+					hero->LoadAnimation("Assets/Model/Akai/Akai_Idle.fbx", "Idle", true);
+					hero->LoadAnimation("Assets/Model/Akai/Akai_Walk.fbx", "Walk", true);
+				}
 			}
 		}
 		AudioSystem::Init();

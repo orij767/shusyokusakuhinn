@@ -1,4 +1,4 @@
-#ifndef __GEOMETORY_H__
+ï»¿#ifndef __GEOMETORY_H__
 #define __GEOMETORY_H__
 
 #include <Windows.h>
@@ -46,7 +46,7 @@ private:
 	};
 	struct Data
 	{
-		static const int LineNum = 10000 * 2; // 1’¼ü‚É‚Â‚«A2’¸“_
+		static const int LineNum = 10000 * 2; // 1ç›´ç·šã«ã¤ãã€2é ‚ç‚¹
 		std::shared_ptr<VertexShader> defVS;
 		std::shared_ptr<PixelShader> defPS;
 		VertexShader* pVS;

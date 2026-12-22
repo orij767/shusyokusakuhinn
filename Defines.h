@@ -1,4 +1,4 @@
-#ifndef __DEFINES_H__
+ï»¿#ifndef __DEFINES_H__
 #define __DEFINES_H__
 
 #include <assert.h>
@@ -8,11 +8,11 @@
 
 #define APP_TITLE "SP31 Shader "
 
-// ‰æ–ÊƒTƒCƒY
+// ç”»é¢ã‚µã‚¤ã‚º
 #define SCREEN_WIDTH (1280)
 #define SCREEN_HEIGHT (720)
 
-// ƒŠƒ\[ƒXƒpƒX
+// ãƒªã‚½ãƒ¼ã‚¹ãƒ‘ã‚¹
 #define ASSET(path)	"Assets/"path
 
 

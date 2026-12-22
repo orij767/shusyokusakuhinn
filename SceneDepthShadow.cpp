@@ -1,4 +1,4 @@
-#include "SceneDepthShadow.h"
+ï»¿#include "SceneDepthShadow.h"
 #include "Model.h"
 #include "CameraBase.h"
 #include "LightBase.h"
@@ -8,7 +8,7 @@
 
 void SceneDepthShadow::Init()
 {
-	// ƒVƒF[ƒ_[“Ç‚İ‚İ
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼èª­ã¿è¾¼ã¿
 	Shader* shader[] = {
 		CreateObj<VertexShader>("VS_Object"),
 		CreateObj<PixelShader>("PS_TexColor"),
@@ -27,16 +27,16 @@ void SceneDepthShadow::Init()
 	for (int i = 0; i < _countof(shader); ++i)
 		shader[i]->Load(filePath[i]);
 
-	// ƒpƒ‰ƒ[ƒ^İ’è
+	// ãƒ‘ãƒ©ãƒ¡ãƒ¼ã‚¿è¨­å®š
 	m_index = 0;
 	m_isMulti = false;
 
-	// ƒŒƒ“ƒ_[ƒ^[ƒQƒbƒgì¬
+	// ãƒ¬ãƒ³ãƒ€ãƒ¼ã‚¿ãƒ¼ã‚²ãƒƒãƒˆä½œæˆ
 	RenderTarget* pRTV = CreateObj<RenderTarget>("DepthWriteRTV");
-	// ‰œs‚Ìî•ñ‚ğ×‚©‚­•Û‘¶‚·‚é‚½‚ß‚ÉAR8G8B8A8‚Ì
-	// Še8bit‚Å‚Í‚È‚­R32‚ÌƒfƒJ‚¢‹æØ‚è‚Å‘‚«‚İ‚·‚é
+	// å¥¥è¡Œã®æƒ…å ±ã‚’ç´°ã‹ãä¿å­˜ã™ã‚‹ãŸã‚ã«ã€R8G8B8A8ã®
+	// å„8bitã§ã¯ãªãR32ã®ãƒ‡ã‚«ã„åŒºåˆ‡ã‚Šã§æ›¸ãè¾¼ã¿ã™ã‚‹
 	pRTV->Create(DXGI_FORMAT_R32_FLOAT, SCREEN_WIDTH, SCREEN_HEIGHT);
-	// [“xƒoƒbƒtƒ@
+	// æ·±åº¦ãƒãƒƒãƒ•ã‚¡
 	DepthStencil* pDSV = CreateObj<DepthStencil>("DepthWriteDSV");
 	pDSV->Create(SCREEN_WIDTH, SCREEN_HEIGHT, false);
 

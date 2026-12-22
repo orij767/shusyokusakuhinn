@@ -1,30 +1,30 @@
-#include "SceneFur.h"
+ï»¿#include "SceneFur.h"
 #include "Model.h"
 #include "CameraBase.h"
 #include "Input.h"
 
 namespace
 {
-	// ƒWƒIƒƒgƒŠƒVƒF[ƒ_[‚Ì’è”ƒoƒbƒtƒ@(GS_FurShell / GS_FurFin ‚Ì cbuffer WVP ‚Æ“¯‚¶•À‚Ñ)
+	// ã‚¸ã‚ªãƒ¡ãƒˆãƒªã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®å®šæ•°ãƒãƒƒãƒ•ã‚¡(GS_FurShell / GS_FurFin ã® cbuffer WVP ã¨åŒã˜ä¸¦ã³)
 	struct FurConstants
 	{
 		DirectX::XMFLOAT4X4 world;
 		DirectX::XMFLOAT4X4 view;
 		DirectX::XMFLOAT4X4 proj;
-		DirectX::XMFLOAT4 furParam;	// x:ƒ‚[ƒh(0=’P“Æ 1=ƒVƒFƒ‹+ƒtƒBƒ“•¹—p) y:–Ñ‚Ì’·‚³ z:‚‚ê‰º‚ª‚è—Ê w:ƒ}ƒXƒNUV”{—¦
+		DirectX::XMFLOAT4 furParam;	// x:ãƒ¢ãƒ¼ãƒ‰(0=å˜ç‹¬ 1=ã‚·ã‚§ãƒ«+ãƒ•ã‚£ãƒ³ä½µç”¨) y:æ¯›ã®é•·ã• z:å‚ã‚Œä¸‹ãŒã‚Šé‡ w:ãƒã‚¹ã‚¯UVå€ç‡
 	};
 
-	// –Ñ‚ÌŒ©‚½–Ú‚ğŒˆ‚ß‚é’l(ƒ‚ƒfƒ‹‚Ì‘å‚«‚³‚É‡‚í‚¹‚Ä’²®‚·‚é)
-	//   spot.fbx ‚Í‚‚³E’·‚³‚ª‚¨‚æ‚» 1.7 ‚È‚Ì‚ÅA–Ñ‚Ì’·‚³‚Í‘S’·‚Ì 2% ã‚É‚µ‚Ä‚¢‚é
-	const float FUR_LENGTH = 0.03f;		// –Ñ‚Ì’·‚³
-	const float FUR_DROOP = 0.008f;		// –Ñæ‚Ì‚‚ê‰º‚ª‚è—Ê
-	const float MASK_SCALE = 30.0f;		// ƒ}ƒXƒN‚ÌŒJ‚è•Ô‚µ”(‘å‚«‚¢‚Ù‚Ç–Ñ‚ª×‚©‚­–§‚É‚È‚é)
-	const float MODEL_SPACE = 1.5f;		// 3‘Ì‚Ì‹‚ÌŠÔŠu
+	// æ¯›ã®è¦‹ãŸç›®ã‚’æ±ºã‚ã‚‹å€¤(ãƒ¢ãƒ‡ãƒ«ã®å¤§ãã•ã«åˆã‚ã›ã¦èª¿æ•´ã™ã‚‹)
+	//   spot.fbx ã¯é«˜ã•ãƒ»é•·ã•ãŒãŠã‚ˆã 1.7 ãªã®ã§ã€æ¯›ã®é•·ã•ã¯å…¨é•·ã® 2% å¼±ã«ã—ã¦ã„ã‚‹
+	const float FUR_LENGTH = 0.03f;		// æ¯›ã®é•·ã•
+	const float FUR_DROOP = 0.008f;		// æ¯›å…ˆã®å‚ã‚Œä¸‹ãŒã‚Šé‡
+	const float MASK_SCALE = 30.0f;		// ãƒã‚¹ã‚¯ã®ç¹°ã‚Šè¿”ã—æ•°(å¤§ãã„ã»ã©æ¯›ãŒç´°ã‹ãå¯†ã«ãªã‚‹)
+	const float MODEL_SPACE = 1.5f;		// 3ä½“ã®ç‰›ã®é–“éš”
 }
 
 void SceneFur::Init()
 {
-	// ƒVƒF[ƒ_[‚Ì“Ç‚İ‚İˆ—
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®èª­ã¿è¾¼ã¿å‡¦ç†
 	Shader* shader[] = {
 		CreateObj<VertexShader>("VS_Fur"),
 		CreateObj<PixelShader>("PS_Fur"),
@@ -62,13 +62,13 @@ void SceneFur::Update(float tick)
 }
 void SceneFur::Draw()
 {
-	// –‘Oî•ñ‚Ìæ“¾
+	// äº‹å‰æƒ…å ±ã®å–å¾—
 	Model* pModel = GetObj<Model>("Model");
 	CameraBase* pCamera = GetObj<CameraBase>("Camera");
 	Texture* pShellMask = GetObj<Texture>("ShellMask");
 	Texture* pFinMask = GetObj<Texture>("FinMask");
 
-	// ƒVƒF[ƒ_[‚Ìæ“¾
+	// ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®å–å¾—
 	Shader* pVS = GetObj<Shader>("VS_Fur");
 	Shader* pPS = GetObj<Shader>("PS_Fur");
 	Shader* pGSShell = GetObj<Shader>("GS_FurShell");
@@ -76,18 +76,18 @@ void SceneFur::Draw()
 	Shader* pGSFur = GetObj<Shader>("GS_Fur");
 	if (!pModel || !pCamera || !pShellMask || !pFinMask || !pVS || !pPS || !pGSShell || !pGSFin || !pGSFur) return;
 
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·ƒJƒƒ‰‚Ìî•ñ(PS: ‹üƒxƒNƒgƒ‹‚ÌŒvZ—p)
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™ã‚«ãƒ¡ãƒ©ã®æƒ…å ±(PS: è¦–ç·šãƒ™ã‚¯ãƒˆãƒ«ã®è¨ˆç®—ç”¨)
 	DirectX::XMFLOAT3 camPos = pCamera->GetPos();
 	DirectX::XMFLOAT4 camera[] = {
 		{camPos.x, camPos.y, camPos.z, 0.0f}
 	};
 
-	// ’è”ƒoƒbƒtƒ@‚É“n‚·s—ñ‚È‚Ç‚Ìî•ñ(GS)
+	// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™è¡Œåˆ—ãªã©ã®æƒ…å ±(GS)
 	FurConstants cb = {};
 	cb.view = pCamera->GetView();
 	cb.proj = pCamera->GetProj();
 
-	// 1‰ñ‚Ô‚ñ‚Ì•`‰æBmode: 0=’P“Æ 1=•¹—p / pGS: g‚¤ƒWƒIƒƒgƒŠƒVƒF[ƒ_[ / x: •\¦ˆÊ’u
+	// 1å›ã¶ã‚“ã®æç”»ã€‚mode: 0=å˜ç‹¬ 1=ä½µç”¨ / pGS: ä½¿ã†ã‚¸ã‚ªãƒ¡ãƒˆãƒªã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ / x: è¡¨ç¤ºä½ç½®
 	auto drawFur = [&](Shader* pGS, float mode, float x, Texture* pMask1, Texture* pMask2)
 	{
 		DirectX::XMStoreFloat4x4(&cb.world,
@@ -106,14 +106,14 @@ void SceneFur::Draw()
 		GeometryShader::Unbind();
 	};
 
-	//--- ƒVƒFƒ‹–@‚Ì•`‰æ(¶)
+	//--- ã‚·ã‚§ãƒ«æ³•ã®æç”»(å·¦)
 	drawFur(pGSShell, 0.0f, 0.0f, pShellMask, pShellMask);
 
-	//--- ƒtƒBƒ“–@‚Ì•`‰æ(’†‰›)
+	//--- ãƒ•ã‚£ãƒ³æ³•ã®æç”»(ä¸­å¤®)
 	drawFur(pGSFin, 0.0f, MODEL_SPACE, pFinMask, pFinMask);
 
-	//--- ƒVƒFƒ‹EƒtƒBƒ“‚ğ‘g‚İ‡‚í‚¹‚½•\¦(‰E)
-	//   GS_Fur 1‚Â‚ÅƒVƒFƒ‹‚ÆƒtƒBƒ“‚ğ“¯‚Éo‚·B
-	//   ƒVƒFƒ‹‚Å–Ñ‚ÌŒú‚İ‚ğo‚µA^‰¡‚©‚çŒ©‚½‚Æ‚«‚É”–‚­‚È‚é•”•ª‚ğƒtƒBƒ“‚Å•â‚¤
+	//--- ã‚·ã‚§ãƒ«ãƒ»ãƒ•ã‚£ãƒ³ã‚’çµ„ã¿åˆã‚ã›ãŸè¡¨ç¤º(å³)
+	//   GS_Fur 1ã¤ã§ã‚·ã‚§ãƒ«ã¨ãƒ•ã‚£ãƒ³ã‚’åŒæ™‚ã«å‡ºã™ã€‚
+	//   ã‚·ã‚§ãƒ«ã§æ¯›ã®åšã¿ã‚’å‡ºã—ã€çœŸæ¨ªã‹ã‚‰è¦‹ãŸã¨ãã«è–„ããªã‚‹éƒ¨åˆ†ã‚’ãƒ•ã‚£ãƒ³ã§è£œã†
 	drawFur(pGSFur, 1.0f, MODEL_SPACE * 2.0f, pShellMask, pFinMask);
 }
